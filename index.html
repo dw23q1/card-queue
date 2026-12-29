@@ -1,0 +1,1338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>等你很久了</title>
+<style>
+:root { --ink: #1E1A2B; --paper: #FFFAF0; --red: #F2503B; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #F4EBD6; color: var(--ink); font: 15px/1.5 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; } #top { pointer-events: none; }
+button { font: inherit; font-weight: 600; color: inherit; border: 0; border-radius: 10px; cursor: pointer; }
+button:focus-visible { outline: 3px solid #3F6BFF; outline-offset: 2px; } button:disabled { opacity: .35; cursor: default; }
+#stage { position: absolute; left: 50%; top: 50%; width: 420px; height: 780px; margin: -390px 0 0 -210px; }
+#stage.off { visibility: hidden; }
+header { position: absolute; inset: 8px 10px auto; display: flex; gap: 6px; align-items: center; z-index: 5; }
+header b { flex: 1; font-size: 17px; padding-left: 6px; } header button { background: var(--paper); padding: 6px 14px; min-height: 40px; box-shadow: 0 4px 0 rgba(30, 26, 43, .28); }
+
+.night header b { color: var(--paper); }
+button { transition: transform .08s, box-shadow .08s; } button:active:not(:disabled, .link) { transform: translateY(3px); box-shadow: 0 1px 0 rgba(30, 26, 43, .28); }
+#undoBtn.nudge { background: var(--red); color: #fff; animation: nudge .6s infinite alternate; } @keyframes nudge { to { transform: scale(1.08); } }
+#road { position: absolute; inset: 0; width: 100%; height: 100%; }
+#tip { position: absolute; left: 50%; top: var(--tip); translate: -50% 0; width: max-content; max-width: 400px; padding: 7px 16px; border-radius: 12px; background: var(--paper); box-shadow: 0 4px 0 rgba(30, 26, 43, .2); font-size: 17px; font-weight: 600; text-align: center; z-index: 4; pointer-events: none; }
+#tip:empty { display: none; } #tip.bad { background: var(--ink); color: #fff; }
+#front { position: absolute; left: 0; top: 0; pointer-events: none; } #front[hidden] { display: none; }
+#front i { position: absolute; width: 26px; height: 20px; margin: -10px 0 0 -13px; z-index: 45; } #front svg { display: block; animation: point .55s ease-in-out infinite alternate; } #front path { fill: #fff; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; } #front .near path { fill: var(--red); } @keyframes point { to { transform: translateY(-6px); } }
+.enemy.look::after { content: ''; position: absolute; inset: -9px; border: 4px solid var(--ink); border-radius: 50%; animation: look .6s ease-in-out infinite alternate; } @keyframes look { to { transform: scale(1.12); } }
+#table { position: absolute; left: 12px; right: 12px; top: var(--table); height: 98px; border-radius: 20px; background: #2C2542; box-shadow: 0 9px 0 var(--ink), 0 18px 0 rgba(30, 26, 43, .16), inset 0 3px 0 #453B63; display: grid; place-items: center; color: #A79FBE; font-size: 14px; }
+.actor { position: absolute; left: 0; top: 0; } .actor svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.card { width: 84px; height: 100px; margin: -50px 0 0 -42px; } .card.top { cursor: pointer; } .card.under { filter: brightness(.86); }
+.card.top:hover .in { transform: translateY(-6px); } .in { width: 100%; height: 100%; transition: transform .12s; }
+.enemy { width: 84px; height: 84px; margin: -46px 0 0 -42px; } .enemy .in { animation: bob 1.3s ease-in-out infinite alternate; } @keyframes bob { from { transform: scale(1.02, .98); } to { transform: translateY(-3px) scale(.98, 1.03); } }
+.card.wait .in { animation: none; } .card.primed .in { animation: hop var(--hop, .7s) ease-in-out infinite; }
+.hot, .ko { display: none; } .primed .hot, .dash .hot, .out .ko, .cast svg:nth-child(2n+1) .hot { display: inline; } .primed .calm, .dash .calm, .out .mad, .cast svg:nth-child(2n+1) .calm { display: none; }
+.legs path { animation: walk .65s ease-in-out infinite alternate; } .legs path + path { animation-delay: -.65s; } @keyframes walk { to { transform: translateY(-3px); } } @keyframes hop { 0%, 60%, 100% { transform: none; } 80% { transform: translateY(-9px) rotate(3deg); } }
+.card.doomed .in { animation: shiver .16s linear infinite; } .card.doomed svg { filter: drop-shadow(0 0 0 #000) drop-shadow(0 0 7px var(--red)); } @keyframes shiver { 0% { transform: translateX(-3px); } 100% { transform: translateX(3px); } }
+#overlay:not(:empty) { position: fixed; inset: 0; display: grid; place-items: safe center; padding: 16px; overflow: auto; }
+#overlay.low:not(:empty) { place-items: end center; pointer-events: none; } #overlay.low .panel { pointer-events: auto; margin-bottom: 8px; }
+.panel { background: var(--paper); border-radius: 22px; padding: 24px; width: min(100%, 400px); display: grid; gap: 16px; animation: pop .28s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes pop { from { transform: translateY(30px) scale(.94); opacity: 0; } }
+h1 { font-size: clamp(48px, 15vw, 62px); line-height: 1.02; white-space: nowrap; font-weight: 800; letter-spacing: -.03em; } h2 { font-size: 26px; line-height: 1.25; }
+.home { margin-top: 74px; padding-top: 34px; position: relative; } .cast { position: absolute; left: 24px; right: 24px; top: -84px; display: flex; justify-content: space-between; } .cast svg { width: 74px; height: 88px; } .cast svg:nth-child(2n) { transform: translateY(14px) rotate(5deg); } .cast svg:nth-child(2n+1) { transform: rotate(-5deg); }
+h3 { font-size: 16px; margin-bottom: -8px; } h3 small { font-size: 13px; font-weight: 400; color: #5B5470; }
+.go { background: var(--ink); color: #fff; box-shadow: 0 5px 0 #6B6383; font-size: 18px; padding: 14px 24px; } .alt { background: #E9DFC9; box-shadow: 0 5px 0 #C9BB9B; padding: 12px 18px; }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; } .btns .go { flex: 1 1 150px; }
+.lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; } .lv button { background: #E9DFC9; box-shadow: 0 4px 0 #C9BB9B; height: 48px; font-size: 18px; line-height: 1.1; } .lv button.done { background: #1FBF8F; color: #06291d; box-shadow: 0 4px 0 #0F8F69; } .lv button.best { background: #FFC22E; color: var(--ink); box-shadow: 0 4px 0 #E0921A; }
+.toggles { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; } .toggles label { display: flex; gap: 6px; align-items: center; min-height: 32px; cursor: pointer; } .toggles input { width: 18px; height: 18px; accent-color: var(--ink); }
+.muted { font-size: 13px; color: #5B5470; } .lost { display: flex; gap: 6px; } .lost svg { width: 44px; height: 52px; }
+.link { background: none; text-decoration: underline; padding: 0; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .in, .panel, .legs path, #front svg, #hand svg, #undoBtn.nudge { animation: none !important; } }
+.gain svg { filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 6px #fff); } .fly svg { filter: drop-shadow(0 0 7px #7CF0C8) drop-shadow(0 0 3px #7CF0C8); }
+.wild .in { animation: hop 1.6s ease-in-out infinite; }
+header b { display: grid; line-height: 1.2; } header small { font-size: 13px; font-weight: 500; }
+#fog, #nest, #chips, #sign { position: absolute; } #fog { inset: 0; pointer-events: none; } #fog [hidden], #fog[hidden] { display: none; }
+.cloud { position: absolute; left: 50%; margin-left: -150px; top: var(--cloud); width: 300px; animation: drift 5s ease-in-out infinite alternate; transition: opacity .4s; } .clear .cloud { opacity: 0; } @keyframes drift { from { transform: translateX(-7px); } to { transform: translateX(7px); } }
+#nest { left: 50%; margin-left: -75px; top: var(--nest); width: 150px; } #nest svg { display: block; width: 100%; }
+#chips { left: 74px; top: calc(var(--cloud) + 28px); width: 118px; display: flex; flex-wrap: wrap; gap: 2px 8px; } #chips span { display: flex; align-items: center; gap: 2px; color: var(--ink); font-size: 16px; } #chips svg { width: 20px; height: 20px; }
+#sign { left: 50%; margin-left: -32px; top: var(--sign); width: 64px; } #sign svg { display: block; } #sign .l, #sign .r { fill: #E8C48E; transition: fill .15s, transform .15s; transform-box: fill-box; } #sign.left .l { fill: var(--red); transform: translateX(-5px); } #sign.right .r { fill: var(--red); transform: translateX(5px); }
+.enemy.far { filter: saturate(.75) brightness(1.06); }
+.enemy.glow::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; background: #FFE27A; box-shadow: 0 0 0 4px #fff, 0 0 18px 8px #FFD23C; animation: glow .8s ease-in-out infinite alternate; } .enemy.glow .in { position: relative; } @keyframes glow { from { opacity: .55; transform: scale(.94); } to { opacity: .95; transform: scale(1.04); } }
+.enemy.pick::after { content: ''; position: absolute; inset: -12px; border: 5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 3px var(--ink); animation: look .4s ease-in-out infinite alternate; } .picking { cursor: pointer; } .card.held .in { transform: translateY(-22px); animation: none; }
+.tracks { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; } .tracks label { display: flex; gap: 6px; align-items: center; min-height: 32px; cursor: pointer; } .tracks input { width: 18px; height: 18px; accent-color: var(--ink); }
+.home .lv button { height: 46px; } .home { gap: 13px; }
+.muted a { color: inherit; }
+
+#hearts { position: absolute; left: 14px; top: 62px; display: flex; gap: 4px; z-index: 5; transform-origin: 0 50%; } #hearts[hidden] { display: none; } #hearts svg { width: 28px; height: 26px; } #hearts .risk { animation: nudge .3s infinite alternate; }
+#draw { position: absolute; left: 50%; bottom: 6px; width: 300px; height: 50px; margin-left: -150px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--paper); box-shadow: 0 4px 0 rgba(30, 26, 43, .28); font-size: 17px; z-index: 6; } #draw[hidden] { display: none; }
+#draw span { width: 32px; height: 32px; padding: 3px; border-radius: 9px; background: #fff; } #draw .no { opacity: .3; } #draw svg { display: block; width: 100%; height: 100%; } #draw small { font-size: 14px; font-weight: 500; } #draw.hurt { background: var(--red); color: #fff; } #draw:disabled { opacity: .6; }
+#marks { position: absolute; inset: 0; pointer-events: none; z-index: 85; } #marks .hops { position: absolute; left: 0; top: 0; overflow: visible; stroke-linejoin: round; stroke-linecap: round; } #marks i { position: absolute; translate: -50% -50%; font-style: normal; white-space: nowrap; font-weight: 700; }
+#marks .num { min-width: 34px; height: 34px; padding: 0 7px; line-height: 28px; text-align: center; font-size: 20px; border: 3px solid var(--ink); border-radius: 17px; background: #fff; } #marks .num.ok { background: #1FBF8F; } #marks .num.bad { background: var(--ink); color: #FFE27A; }
+#marks .say { padding: 3px 10px; font-size: 15px; border-radius: 9px; background: var(--paper); box-shadow: 0 3px 0 rgba(30, 26, 43, .3); } #marks .say.bad { background: var(--red); color: #fff; } #marks .say.alt { background: var(--ink); color: #fff; }
+.card.used { opacity: .45; } #tip.look { padding: 5px 16px; line-height: 1.35; } #tip.look span { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; } #tip.look svg { width: 21px; height: 21px; margin-left: 3px; } #tip.look small { display: block; font-size: 13px; font-weight: 500; }
+.when { padding-left: 20px; } .when svg, .panel h2 svg { width: 19px; height: 19px; vertical-align: -4px; margin: 0 2px; }
+
+/* 横屏：提示在左、手牌居中、摸牌在右 */
+.wide header { inset: 14px 20px auto; gap: 10px; } .wide header b { font-size: 24px; } .wide header small { font-size: 17px; } .wide header button { font-size: 18px; padding: 9px 20px; min-height: 48px; border-radius: 14px; }
+.wide #hearts { left: 350px; top: 19px; gap: 6px; } .wide #hearts svg { width: 42px; height: 39px; }
+.wide #table { left: var(--edge); right: var(--edge); height: 100px; font-size: 18px; border-radius: 26px; }
+.wide #tip { left: 24px; top: 652px; translate: 0 -50%; width: var(--side); max-width: none; font-size: 20px; padding: 14px 18px; text-align: left; border-radius: 18px; line-height: 1.4; } .wide #tip.look span { justify-content: flex-start; } .wide #tip.look small { font-size: 16px; } .wide #tip.look svg { width: 25px; height: 25px; }
+.wide .cloud { width: 540px; margin-left: -270px; } .wide #nest { width: 196px; margin-left: -98px; } .wide #chips { left: 50%; margin-left: -196px; top: calc(var(--cloud) + 40px); width: 130px; gap: 4px 14px; } .wide #chips span { font-size: 21px; } .wide #chips svg { width: 27px; height: 27px; } .wide #sign { width: 92px; margin-left: -46px; }
+.wide #front i { scale: 1.5; } .wide #marks i { scale: 1.35; }
+.hero, .side { display: grid; gap: 13px; } .side:empty { display: none; }
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) { .home { width: min(100%, 1060px); grid-template-columns: 1.15fr 1fr; gap: 48px; align-items: center; background: none; margin: 0; padding: 0; } .hero { gap: 28px; } .home .cast { position: static; justify-content: flex-start; gap: 14px; } .home .cast svg { width: 116px; height: 138px; } .home h1 { font-size: 100px; } .home .go { font-size: 24px; padding: 20px; } .side { background: var(--paper); border-radius: 26px; padding: 26px; gap: 16px; box-shadow: 0 8px 0 rgba(30, 26, 43, .16); } .home .lv button { height: 58px; font-size: 22px; } }
+.wide #draw[hidden] { display: none; }
+.snug #chips { margin-left: -140px !important; } .snug #hearts svg { width: 30px !important; height: 28px !important; }
+
+.wide #tip { z-index: 61; }
+#marks .gap { display: flex; align-items: center; gap: 5px; padding: 3px 12px; font-size: 15px; border-radius: 11px; border: 3px solid var(--ink); background: #fff; } #marks .gap svg { width: 20px; height: 20px; } .wide #marks .gap { scale: 1.2; }
+.stars { list-style: none; padding: 0; display: grid; gap: 8px; font-size: 17px; font-weight: 600; } .stars li { display: flex; align-items: center; gap: 10px; } .stars svg { width: 34px; height: 34px; flex: none; }
+.wide header { left: var(--edge); right: var(--edge); }
+.lv button { position: relative; padding: 0 0 8px; } .lv i { position: absolute; left: 0; right: 0; bottom: 3px; font-style: normal; font-size: 10px; line-height: 1; letter-spacing: 1px; } .cast svg:nth-child(3) { width: 96px !important; height: 104px !important; transform: translateY(-10px) !important; }
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) { .home .cast svg { width: 92px; height: 110px; } .home .cast svg:nth-child(3) { width: 132px !important; height: 142px !important; } }
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) { .dark .home h1 { color: var(--paper); } .dark .home .go { background: var(--paper); color: var(--ink); } }
+
+/* 牌堆：前 2 张是这次摸到的，后 2 张小一点叠在后面 */
+#draw { width: 372px; margin-left: -186px; height: 58px; bottom: 4px; gap: 5px; } #draw b { display: grid; line-height: 1.2; text-align: left; margin-right: 6px; } #draw span { background: none; padding: 0; width: 40px; height: 48px; } #draw .next { width: 30px; height: 36px; opacity: .62; } #draw .next + .next { margin-left: -9px; } #draw .now + .next { margin-left: 5px; }
+.wide #draw { left: auto; margin: 0; right: calc(var(--edge) - 126px); bottom: 34px; width: calc(var(--side) + 126px); height: 126px; border-radius: 18px; box-shadow: 0 6px 0 rgba(30, 26, 43, .28); font-size: 21px; gap: 6px; } .wide #draw span { width: 58px; height: 69px; } .wide #draw .next { width: 42px; height: 50px; } .wide #draw small { font-size: 14px; }
+.wide.snug #draw { right: 12px; width: var(--side); font-size: 18px; } .wide.snug #draw span { width: 46px; height: 55px; } .wide.snug #draw .next { width: 32px; height: 38px; } .wide.snug #draw small { font-size: 12px; }
+.wide #tip { left: calc(var(--edge) + 2px); font-size: 17px; padding: 10px 12px; } .wide.snug #tip { left: 12px; }
+.home .lv button { height: 42px; }
+#draw b { white-space: nowrap; } .wide #draw span { width: 50px; height: 60px; } .wide #draw .next { width: 38px; height: 45px; } .wide #draw { gap: 4px; padding: 0 8px; }
+.wide.snug #draw span { width: 42px; height: 50px; } .wide.snug #draw .next { width: 30px; height: 36px; } .wide.snug #draw { font-size: 17px; gap: 3px; padding: 0 5px; }
+#swirl, #roadpx, #crt { display: none; }
+.wide #chips { margin-left: -236px !important; top: calc(var(--cloud) + 4px); }
+/* 操作键：撤回、技能、克制排一排。横屏在手牌左边，竖屏在桌子和手牌之间（看结果时让位给提示） */
+#tools { position: absolute; z-index: 6; left: 0; right: 0; top: calc(var(--table) + 108px); display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+#tools [hidden] { display: none; } #tools button { pointer-events: auto; width: 84px; height: 58px; background: var(--paper); box-shadow: 0 4px 0 rgba(30, 26, 43, .28); display: grid; place-items: center; align-content: center; gap: 2px; padding: 3px 3px 7px; } #tools > button > :first-child { width: 30px; height: 30px; } #tools b { font-size: 13px; line-height: 1; font-weight: 600; } #tools .on { outline: 4px solid var(--red); }
+#stage:not(.wide) #tip:not(:empty) ~ #tools { visibility: hidden; } #stage:not(.wide) #tip { max-width: 400px; }
+.wide #tools { left: auto; right: calc(50% + var(--hand) + 10px); top: 636px; justify-content: flex-end; } .wide #tools button { width: 80px; height: 80px; } .wide #tools > button > :first-child { width: 42px; height: 42px; } .wide #tools b { font-size: 16px; } .wide.snug #tools button { width: 74px; } .wide #tools { width: 256px; } .wide.snug #tools { width: 238px; } .wide #tools button { flex: 0 1 auto; min-width: 0; padding-left: 0; padding-right: 0; }
+.wide #tip, .wide.snug #tip, .wide.snug.two #tip { left: auto !important; right: calc(50% + var(--hand) + 10px); top: auto; bottom: 122px; translate: none; width: 250px; }
+/* 血量挨着重来 */
+#hearts { left: auto !important; right: 88px; top: 15px !important; gap: 2px !important; } #hearts svg { width: 25px; height: 24px; } .wide #hearts { right: calc(var(--edge) + 112px); top: 19px !important; gap: 6px !important; } .wide.snug #hearts { right: calc(var(--edge) + 112px); top: 25px !important; }
+/* 克制图：一长条盖在桌子上，怪都看得见 */
+#ring { position: absolute; z-index: 90; left: 12px; right: 12px; top: var(--table); height: 98px; padding: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: var(--paper); border-radius: 18px; cursor: pointer; } #ring[hidden] { display: none; }
+#ring div { display: flex; align-items: center; justify-content: center; gap: 2px; background: rgba(120, 110, 170, .22); } #ring .c { width: 34px; height: 41px; flex: none; } #ring .e { width: 38px; height: 38px; flex: none; } #ring .c > *, #ring .e > * { width: 100%; height: 100%; display: block; overflow: visible; } #ring b { font-size: 13px; font-weight: 600; } .wide #ring { left: var(--edge); right: var(--edge); height: 104px; gap: 10px; } .wide #ring div { gap: 10px; } .wide #ring .c { width: 56px; height: 67px; } .wide #ring .e { width: 68px; height: 68px; } .wide #ring b { font-size: 20px; }
+/* 技能 */
+.skills { display: grid; gap: 8px; } .skills > div { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 64px; width: 100%; text-align: left; background: var(--paper); color: inherit; font-size: 14px; line-height: 1.35; } .skills > div > :first-child { width: 40px; height: 40px; flex: none; } .skills b { display: block; font-size: 17px; } .skills .no > :first-child { filter: grayscale(1) brightness(.6); } .skills .no { opacity: .5; }
+.fresh { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 18px; } .fresh > :first-child { width: 52px; height: 52px; flex: none; }
+.warn { color: #D8402F; font-size: 15px; line-height: 1.5; }
+
+.lv button:disabled { opacity: .38; cursor: default; }
+.card[data-take] { cursor: pointer; } .card[data-take]:hover .in { filter: none !important; } .card.wait:not(.next) .in { filter: brightness(.6); } .card.wait.next .in { translate: 0 -7px; }
+.mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .mode button { height: 42px; font-size: 17px; opacity: .55; } .mode button[aria-checked="true"] { opacity: 1; background: var(--red); color: #fff; } .hard #lvName { color: #FF8A7A; }
+
+/* 第一次两条路：牌怎么传过去。一圈 5.5 秒，关掉动画时停在结果上 */
+.pass { position: relative; width: 280px; height: 176px; margin: 0 auto; } .pass > * { position: absolute; } .pass .way { left: 0; top: 0; width: 84px; height: 176px; border-radius: 20px; background: rgba(120, 110, 170, .24); } .pass .right { left: 196px; }
+.pass .f { width: 64px; height: 64px; } .pass .f > *, .pass .c > * { display: block; width: 100%; height: 100%; overflow: visible; } .pass .f1 { left: 10px; top: 100px; } .pass .f2 { left: 10px; top: 16px; } .pass .f3 { left: 206px; top: 58px; }
+.pass .c { width: 40px; height: 48px; } .pass .cR { left: 98px; top: 124px; } .pass .cY { left: 142px; top: 124px; } .pass .cG { left: 52px; top: 8px; opacity: 0; } .pass .arc { inset: 0; width: 280px; height: 176px; overflow: visible; opacity: 0; }
+.pass .n { width: 28px; height: 28px; line-height: 28px; text-align: center; font-size: 18px; background: #fff; color: #1E1A2B; border-radius: 9px; opacity: 0; } .pass .n1 { left: 28px; top: 120px; } .pass .n2 { left: 28px; top: 36px; } .pass .n3 { left: 224px; top: 78px; }
+.words { display: grid; gap: 12px; } .words p { font-size: 17px; line-height: 1.5; }
+.pass:not(.still) > :not(.way) { animation: 5.5s linear infinite; } .pass:not(.still) .f1 { animation-name: fall1; } .pass:not(.still) .f2 { animation-name: fall2; } .pass:not(.still) .f3 { animation-name: fall3; } .pass:not(.still) .n1 { animation-name: num1; } .pass:not(.still) .n2 { animation-name: num2; } .pass:not(.still) .n3 { animation-name: num3; } .pass:not(.still) .cY { animation-name: goY; } .pass:not(.still) .cR { animation-name: goR; } .pass:not(.still) .cG { animation-name: goG; } .pass:not(.still) .arc { animation-name: arc; }
+@keyframes fall1 { 0%, 18% { opacity: 1; } 21%, 96% { opacity: .22; } } @keyframes fall2 { 0%, 34% { opacity: 1; } 37%, 96% { opacity: .22; } } @keyframes fall3 { 0%, 62% { opacity: 1; } 65%, 96% { opacity: .22; } }
+@keyframes num1 { 0%, 18% { opacity: 0; } 21%, 96% { opacity: 1; } } @keyframes num2 { 0%, 34% { opacity: 0; } 37%, 96% { opacity: 1; } } @keyframes num3 { 0%, 62% { opacity: 0; } 65%, 96% { opacity: 1; } }
+@keyframes goY { 0%, 10% { transform: none; opacity: 1; } 18% { transform: translate(-120px, -16px); opacity: 1; } 19%, 97% { transform: translate(-120px, -16px); opacity: 0; } 98% { transform: none; opacity: 0; } }
+@keyframes goR { 0%, 26% { transform: none; opacity: 1; } 34% { transform: translate(-76px, -100px); opacity: 1; } 35%, 97% { transform: translate(-76px, -100px); opacity: 0; } 98% { transform: none; opacity: 0; } }
+@keyframes goG { 0%, 34% { transform: none; opacity: 0; } 37%, 46% { transform: none; opacity: 1; } 50% { transform: translate(40px, -18px); opacity: 1; } 54% { transform: translate(82px, -16px); opacity: 1; } 58% { transform: translate(124px, 10px); opacity: 1; } 62% { transform: translate(166px, 58px); opacity: 1; } 63%, 100% { transform: translate(166px, 58px); opacity: 0; } }
+@keyframes arc { 0%, 42% { opacity: 0; } 46%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.pass.still .f { opacity: .3; } .pass.still .n, .pass.still .arc { opacity: 1; } .pass.still .c { display: none; }
+@media (max-height: 520px) and (min-width: 640px) { .teach { width: 640px; grid-template-columns: 280px 1fr; align-items: center; } }
+
+/* 新手教程第 1–4 关的示意图：上面是路，中间是桌子（第 3 关才有），下面是手牌 */
+.demo { position: relative; width: 280px; margin: 0 auto; } .demo > * { position: absolute; } .demo [hidden] { display: none; } .demo .way { left: 0; right: 0; top: 0; height: 80px; border-radius: 20px; background: rgba(120, 110, 170, .24); } .demo .desk { left: 60px; right: 60px; top: 86px; height: 52px; border-radius: 12px; background: rgba(0, 0, 0, .3); }
+.demo .f { width: 64px; height: 64px; top: 10px; } .demo .c { width: 40px; height: 48px; } .demo .f > *, .demo .c > * { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* 无尽模式 */
+.endless #redoBtn { display: none; } .endless #hearts { right: 14px; } .wide.endless #hearts, .wide.snug.endless #hearts { right: calc(var(--edge) + 14px); } #hearts b { font-size: 18px; line-height: 24px; } .wide #hearts b { font-size: 30px; line-height: 39px; }
+#heavy { width: 84px; height: 58px; background: var(--paper); display: grid; place-items: center; align-content: center; gap: 2px; padding: 3px 3px 7px; opacity: .6; } #heavy.on { opacity: 1; outline: none !important; } #heavy > :first-child { width: 30px; height: 30px; }
+.endless #tools > * { width: 76px; } .endless #table { font-size: 17px; text-align: center; padding: 0 16px; }
+.wide.endless #tools { top: 588px; flex-wrap: wrap; } .wide.endless #tools > * { width: 80px !important; height: 72px; flex: none; } .wide.snug.endless #tools > * { width: 74px !important; } .wide #heavy > :first-child { width: 38px; height: 38px; } .wide.endless #table { font-size: 22px; } .wide.endless #tip.endless, .wide.endless #tip { bottom: 168px !important; }
+.up { width: min(100%, 460px); } .up p { font-size: 16px; } .three { display: grid; gap: 10px; } .three button { display: flex; align-items: center; gap: 14px; padding: 12px 14px 16px; min-height: 84px; text-align: left; background: #E9DFC9; font-weight: 400; font-size: 15px; line-height: 1.4; } .three button > :first-child { width: 48px; height: 48px; flex: none; } .three b { display: block; font-size: 19px; }
+.build { display: flex; flex-wrap: wrap; gap: 6px 14px; } .build span { display: flex; align-items: center; gap: 5px; font-size: 15px; } .build span > :first-child { width: 28px; height: 28px; }
+.endless:not(.wide) #chips { top: calc(var(--cloud) + 2px); }
+
+.name { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; } .name label { grid-column: 1 / -1; font-size: 17px; } .name input { min-width: 0; font: inherit; font-size: 18px; padding: 10px 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; color: #1E1A2B; -webkit-user-select: text; user-select: text; } .name input:focus { outline: 3px solid #FFC22E; }
+.board { list-style: none; padding: 0; display: grid; gap: 4px; max-height: 330px; overflow: auto; } .board li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; min-height: 32px; padding: 3px 10px; background: rgba(120, 110, 170, .22); } .board .me { background: #E2A21C; } .board i { font-style: normal; } .board b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .board span { text-align: right; } .board small { display: block; font-size: 12px; line-height: 1.2; }
+.endless:not(.wide) #tools { gap: 6px; padding: 0 8px; } .endless:not(.wide) #tools > * { min-width: 0; } .wide.endless #chips { width: 190px; }
+</style><style>
+/* 新画风。字体是缝合像素字体的子集（SIL OFL 1.1，作者 TakWolf 等，见 FONT-OFL.txt），按许可改了名字 */
+@font-face { font-family: "Deng Pixel"; src: url(data:font/woff2;base64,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) format("woff2"); }
+.px { --panel: #262338; --panel2: #38344F; --paper: #262338; --cut: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)); }
+.px body { font-family: "Deng Pixel", "PingFang SC", "Microsoft YaHei", sans-serif; color: #fff; background: #1b1928; -webkit-font-smoothing: none; } .px button, .px b, .px h1, .px h2, .px h3, .px #tip, .px .stars { font-weight: 400; }
+.px #swirl { display: block; image-rendering: pixelated; } .px #crt { display: block; position: fixed; inset: 0; z-index: 99; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .06) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, .28)); }
+.px #road { display: none; } .px #roadpx { display: block; position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.spr { position: relative; display: block; width: 100%; height: 100%; } .spr img { position: absolute; image-rendering: pixelated; max-width: none; pointer-events: none; }
+.px .card .spr { filter: drop-shadow(0 7px 0 rgba(0, 0, 0, .32)); } .px .enemy .spr { filter: drop-shadow(0 5px 0 rgba(0, 0, 0, .28)); } .px .gain .spr { filter: drop-shadow(0 0 5px #fff); } .px .fly .spr { filter: drop-shadow(0 0 6px #7CF0C8); } .px .card.doomed .spr { filter: drop-shadow(0 0 6px var(--red)); }
+.px .card.top .in { animation: sway 3.4s ease-in-out infinite; } .px .card.top:nth-child(2n) .in { animation-delay: -1.7s; } .px .card.top:nth-child(3n) .in { animation-delay: -.9s; } @keyframes sway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: translateY(-3px) rotate(1.2deg); } }
+.px .card.top.tilt .in { animation: none; transform: perspective(420px) translateY(-9px) rotateX(var(--rx, 0)) rotateY(var(--ry, 0)) scale(1.05); } .px .card.held .in { animation: none; transform: translateY(-22px); } .px .card.wild .in { animation: hop 1.6s ease-in-out infinite; }
+.px button { border-radius: 0; clip-path: var(--cut); color: #fff; } .px button:focus-visible { outline: 0; box-shadow: inset 0 0 0 4px #fff !important; }
+.px header button { background: #E8833A; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .28); } .px #tools #undoBtn { background: #3F7FD9; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .28); } .px #tools #undoBtn.nudge { background: var(--red); } .px header b, .px .night header b { color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, .45); } .px button:active:not(:disabled, .link) { box-shadow: inset 0 3px 0 rgba(0, 0, 0, .28); }
+.px #table { background: rgba(24, 21, 38, .88); box-shadow: inset 0 0 0 4px rgba(255, 255, 255, .09); border-radius: 0 !important; clip-path: var(--cut); color: #B9B4D0; }
+.px #tip { background: var(--panel); border-radius: 0 !important; clip-path: var(--cut); box-shadow: none; color: #fff; } .px #tip.bad { background: var(--red); }
+.px #draw { background: var(--panel); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .35), inset 0 0 0 3px #4A4568; border-radius: 0; } .px #draw.hurt { background: var(--red); }
+.px .panel { background: var(--panel); border-radius: 0; clip-path: var(--cut); box-shadow: inset 0 0 0 4px #4A4568; color: #fff; } .px .muted, .px h3 small { color: #B9B4D0; }
+.px .go { background: #E8402F; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .28); } .px .alt { background: #3F7FD9; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .28); }
+.px .home { clip-path: none; box-shadow: none; } .px .home h1, .px.px .dark .home h1 { color: #fff; font-weight: 400; letter-spacing: 0; text-shadow: 0 5px 0 rgba(0, 0, 0, .4); } .px .dark .home .go { background: #E8402F; color: #fff; }
+.px .lv button { background: #4A4568; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .28); color: #fff; } .px .lv button.done { background: #1FA37B; } .px .lv button.best { background: #E2A21C; color: #fff; } .px .stars svg [fill="#E9DFC9"] { fill: #4A4568; }
+.px #marks .num { border-radius: 0; background: #fff; color: #1E1A2B; font-weight: 400; } .px #marks .num.ok { background: #1FBF8F; } .px #marks .say { border-radius: 0; background: var(--panel); color: #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, .35); font-weight: 400; } .px #marks .say.bad { background: var(--red); } .px #marks .say.alt { background: #3F7FD9; }
+.px .cloud { opacity: .16; } .px .clear .cloud { opacity: 0; } .px #chips span { color: #fff; } .px .enemy.pick::after { border-radius: 0; border-width: 4px; }
+.px .cast .spr { width: 74px; height: 88px; flex: none; } .px .cast .spr:nth-child(2n) { transform: translateY(12px) rotate(4deg); } .px .cast .spr:nth-child(2n+1) { transform: rotate(-4deg); } .px .cast .calm { display: inline !important; } .px .cast .hot { display: none !important; } .px .lost .spr { width: 44px; height: 52px; }
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) { .px .side { background: var(--panel); border-radius: 0; clip-path: var(--cut); box-shadow: inset 0 0 0 4px #4A4568; } .px .cast .spr { width: 104px; height: 124px; } }
+@media (prefers-reduced-motion: reduce) { .px .card.top .in { animation: none; } }
+.px #nest .spr { height: auto; aspect-ratio: 150 / 92; } .px input { accent-color: #E8833A; color-scheme: dark; } .px header small { font-size: 14px; } .px .wide header small { font-size: 18px; } .px .cast { align-items: center; }
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) { .px .panel.home { background: none; } }
+.px .wide.snug #draw { font-size: 15px; } .px .wide.snug #draw span:not(.spr) { width: 38px; height: 46px; } .px .wide.snug #draw .next { width: 27px; height: 33px; } .px #draw .spr { width: 100%; height: 100%; }
+.px #ring { background: var(--panel); border-radius: 0; clip-path: var(--cut); box-shadow: inset 0 0 0 4px #4A4568; } .px #ring b { font-weight: 400; } .px #tools button { background: var(--panel); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .35), inset 0 0 0 3px #4A4568; } .px #tools .on { outline: 0; background: var(--red); } .px #tools b { font-size: 13px; } .px .wide #tools b { font-size: 16px; }
+.px .skills > div { background: #4A4568; clip-path: var(--cut); } .px .skills .own { background: #1FA37B; }
+.px .warn { color: #FF9C8E; }
+.px .mode button { background: #4A4568; color: #fff; } .px .mode button[aria-checked="true"] { background: #E8402F; }
+.px .pass .n { border-radius: 0; }
+.px .three button { background: #4A4568; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .28); } .px .three button:hover { background: #5D5785; } .px #heavy { background: var(--panel); clip-path: var(--cut); box-shadow: inset 0 0 0 3px #4A4568; } .px #heavy.on { background: #7A5A12; }
+.px .name input { border-radius: 0; border-color: #4A4568; } .px .board b { font-weight: 400; }
+</style>
+</head>
+<body>
+<canvas id="swirl" aria-hidden="true"></canvas><canvas id="fx" aria-hidden="true"></canvas>
+<main id="stage">
+  <header><button id="menuBtn">关卡</button><b><span id="lvName"></span><small id="goal"></small></b><button id="redoBtn">重来</button></header>
+  <canvas id="roadpx" aria-hidden="true"></canvas>
+  <svg id="road" viewBox="0 0 420 780" aria-hidden="true"></svg>
+  <div id="fog" hidden><div class="cloud"></div><div id="nest" hidden></div><div id="chips"></div><div id="sign"></div></div>
+  <p id="tip" role="status"></p>
+  <div id="table"></div>
+  <div id="actors"></div>
+  <div id="front" aria-hidden="true"></div>
+  <div id="marks" aria-hidden="true"></div>
+  <div id="hearts" role="img" aria-label="还剩几颗心" hidden></div>
+  <button id="draw" hidden></button>
+  <div id="tools"><button id="undoBtn" aria-label="撤回一步"></button><button id="hammer" aria-label="锤子，打掉最近的两个"></button><button id="swap" aria-label="换一手牌"></button><button id="push" aria-label="推怪，所有怪退后两格" hidden></button><div id="heavy" role="img" hidden></div><button id="ringBtn" aria-label="谁克谁" aria-expanded="false"></button></div>
+  <div id="ring" hidden></div>
+</main>
+<canvas id="top" aria-hidden="true"></canvas>
+<div id="overlay"></div>
+<div id="crt" aria-hidden="true"></div>
+<script>
+// 规则引擎（第二版）：纯数据进、纯数据出。画面只负责回放 events。
+// 状态：L 队伍（每条 { E 敌人, dist 离桌子几步, D 起点 }），H 手牌，T 桌上等候的牌。
+// 掉的牌，从第 1 个倒下的怪起，能马上接着打就打，接不上就进手牌，不留在桌上（2026-12-30 用户定）；桌上只有玩家自己放的牌。进手牌不限张数，满 HAND 张只是不能再摸。
+// 雾 R：还没出现的预备队。哪条路人少，下一个就补到哪条路，一样少补左边；每条路最多站 CAP 个。
+// 赢法 goal：clear 清场 / nest 砸老巢（2 连以上，倒几个扣几格）/ net 一网打尽（发光的怪同一口气倒完；漏了的会站起来排到队尾）。
+// 走路（2026-12-29 用户改）：牌打到怪，打完后每条路都往前走一步；牌只是放桌上、摸牌，怪都不走。所以离桌子 d 步 = 还能出手 d+1 次，怪多就要靠连倒。
+// 桌上放几张都行，但严格按顺序冲。牌堆有限，摸完就没了。没有心的关，走过桌子就输；有心 hearts 的关掉一颗心、踩掉最前面的牌、退回起点。
+// 一次出牌：选了哪条路就沿那条路打到停，再看另一条路；整串打完才补人。所以看得见的信息足够算准这一步。
+// 敌人 l：要打掉的颜色，从外到内；d：倒下后掉的牌。牌 '*' 是万能牌。
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(); else root.Engine = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const COLORS = 'RBYG', HAND = 5, WILD_AT = 5, CAP = 2, DRAW = 2, SHOW = 4, SMASH = 2, PUSH = 2; // 摸一次拿 DRAW 张，牌堆上露出 SHOW 张
+
+  // 关卡写法：敌人 "R>Y BR>YG!" = 红怪背黄牌，然后是带蓝盾、背两张牌的红色精英；h 是开局手牌。两条队伍就写成数组。
+  // 结尾 ! 是精英，~ 会发光，# 是首领（所有盾要一口气打完，不然长回来），^ 是相克怪（只是长相不同，l 里写的仍是要出的牌：炭石 B、水母 Y、枯木 R、雷云 G），% 是身上画血条（一格一滴，打掉不会长回来）。cap 每条路最多站几个，不写是 2。r 是预备队，写成几套，重来时换一套。
+  function start(level, variant = 0) {
+    let id = 1; const lanes = [].concat(level.e), ds = [].concat(level.d);
+    const foe = t => { const boss = t.includes('!'), glow = t.includes('~'), king = t.includes('#'), sh = t.includes('^'), bar = t.includes('%'), [l, d = ''] = t.replace(/[!~#^%]/g, '').split('>'); return { id: id++, l, l0: l, d, boss, glow, king, sh, ...(bar && { bar }) }; };
+    const row = str => str ? str.split(' ').map(foe) : [];
+    const pick = x => [].concat(x || '')[variant % [].concat(x || '').length];
+    const s = {
+      L: lanes.map((str, i) => { const D = ds[i] ?? ds[0]; return { D, dist: D, E: row(str) }; }),
+      R: row(pick(level.r)), more: 0, hearts: level.hearts || 0, max: level.hearts || 0, deck: pick(level.k), di: 0,
+      H: [...level.h].map(c => ({ id: id++, c })), T: [], plays: 0, best: 0, next: 1000,
+      goal: level.goal || 'clear', hp: level.hp || 0, need: level.need || 0, see: 1, cap: level.cap || CAP, dead: false, blow: !!level.blow, caught: 0,
+    };
+    s.glow = [...s.L.flatMap(q => q.E), ...s.R].filter(e => e.glow).length;
+    return s;
+  }
+  // more：规划时“知道后面还有人，但不知道是谁”的人数，正式对局里一直是 0
+  const left = s => s.L.reduce((n, q) => n + q.E.length, 0) + s.R.length + s.more;
+  const more = s => s.deck ? s.deck.length - s.di : 0; // 牌堆还剩几张，摸完就没了
+  // 手里、桌上、牌堆都没有能打最前面那个怪的牌，锤子也用不上：再点也没用，直接算输（2026-12-30 用户试玩第 5 关卡在这里）。无尽模式能洗牌，不算
+  const stuck = s => { const f = s.L.filter(q => q.E.length).map(q => q.E[0].l[0]), can = c => c === '*' || f.includes(c); return !s.blind && !s.endless && !targets(s).length && ![...s.H, ...s.T].some(c => can(c.c)) && !(s.deck && [...s.deck].slice(s.di).some(can)); };
+  function status(s) {
+    if (s.goal === 'nest') { if (s.hp <= 0) return 'won'; } else if (s.goal === 'net') { if (s.caught === s.glow) return 'won'; } else if (!left(s)) return s.best >= s.need ? 'won' : 'lost'; // need：教学关要一口气倒够几个才算过
+    return s.dead || s.max && s.hearts <= 0 || !left(s) || stuck(s) || !s.endless && !s.H.length && !more(s) && !targets(s).length && !(s.free && s.T.some(c => s.L.some(q => q.E.length && (c.c === '*' || c.c === q.E[0].l[0])))) ? 'lost' : 'playing';
+  }
+
+  // 桌上的牌一张压一张，只有最上面（最后放上去）的那张能冲；它接不上就停，不会跳过去用下面的（2026-12-29 用户定：顺序错一张就断）
+  // 下一个打谁：离桌子近的队伍先打，一样近先打左边
+  function match(s, lane) { const e = s.L[lane].E[0]; const j = s.T.length - 1; return e && j >= 0 && (s.T[j].c === e.l[0] || s.T[j].c === '*') ? j : -1; }
+  function target(s) {
+    let r = null;
+    s.L.forEach((q, lane) => { if (r && q.dist >= s.L[r.lane].dist) return; const j = match(s, lane); if (j >= 0) r = { lane, j }; });
+    return r;
+  }
+
+  // 补位
+  const thin = s => { let r = -1; s.L.forEach((q, i) => { if (q.E.length < s.cap && (r < 0 || q.E.length < s.L[r].E.length)) r = i; }); return r; };
+  function refill(s, emit) {
+    for (let lane; s.R.length && s.L.length > 1 && (lane = thin(s)) >= 0;) {
+      const q = s.L[lane], e = s.R.shift(); if (!q.E.length) q.dist = q.D; q.E.push(e);
+      emit({ t: 'enter', lane, enemy: e.id, at: q.E.length - 1, dist: q.dist });
+    }
+  }
+
+  // 倒够 WILD_AT 个送的万能牌当场加入这次连倒：没别的牌接得上时它顶上去打下一个，之后还能接着连；怪都倒完了才进手牌（2026-12-30 用户定）
+  // 一直冲到停。lane：先打哪条路。同一条路接不上了，才看另一条
+  function run(s, downs, n, emit, lane) {
+    const lit = [], air = new Set(); let cur = lane, gift = null; // air：刚掉下来、还没落地的牌
+    const land = () => { const card = s.T.pop(); air.delete(card.id); s.H.push(card); emit({ t: 'catch', card }); };
+    for (;;) {
+      while (s.T.length && air.has(s.T.at(-1).id) && !s.L.some((_, k) => match(s, k) >= 0)) land();
+      let g = cur == null ? target(s) : null;
+      if (cur != null) for (const k of s.L.map((_, k) => (cur + k) % s.L.length)) { const j = match(s, k); if (j >= 0) { g = { lane: k, j }; break; } }
+      if (!g && gift) { const k = s.L.map((_, k) => ((cur ?? 0) + k) % s.L.length).find(k => s.L[k].E.length); if (k !== undefined) { s.T.push(gift); gift = null; g = { lane: k, j: s.T.length - 1 }; } }
+      if (!g) break;
+      cur = g.lane;
+      const { lane, j } = g, q = s.L[lane], e = q.E[0], used = s.T.splice(j, 1)[0];
+      const dmg = s.cd?.heavy === 0 && !e.king && e.l.length > 1 && e.l[0] === e.l[1] ? 2 : 1; if (dmg > 1) rest(s, 'heavy');
+      e.l = e.l.slice(dmg); emit({ t: 'hit', lane, card: used, enemy: e.id, broke: !!e.l, dmg });
+      if (e.l) continue;
+      n++; downs[lane]++; q.E.shift(); if (e.glow) { s.caught++; lit.push([lane, e]); }
+      const drops = [...e.d].reverse().map(c => { // 背两张的：上面那张后落，先冲
+        const card = { id: s.next++, c }; s.T.push(card); air.add(card.id); return { ...card, to: 'air' }; });
+      if (n === WILD_AT) { gift = { id: s.next++, c: '*' }; drops.push({ ...gift, to: 'air', gift: true }); }
+      emit({ t: 'down', lane, enemy: e.id, n, drops, dist: q.dist, last: s.goal === 'net' ? s.caught === s.glow : s.goal === 'nest' ? s.hp - n <= 0 && n > 1 : !left(s) && Math.max(s.best, n) >= s.need });
+      if (s.goal === 'net' && s.caught === s.glow) break;
+      if (s.goal === 'nest' && n > 1 && s.hp - n <= 0) break;
+    }
+    while (s.T.length && air.has(s.T.at(-1).id)) land();
+    if (gift) { s.H.push(gift); emit({ t: 'catch', card: gift }); }
+    if (s.goal === 'net' && s.caught < s.glow) { // 没一起倒：站起来，排到队尾，背的牌已经掉了
+      for (const [k, e] of lit) { const q = s.L[k]; if (!q.E.length) q.dist = q.D; e.l = e.l0; e.d = ''; q.E.push(e); emit({ t: 'rise', lane: k, enemy: e.id, at: q.E.length - 1, dist: q.dist }); }
+      s.caught = 0;
+    }
+    s.L.forEach((q, lane) => { const e = q.E[0]; if (e?.king && e.l !== e.l0) { e.l = e.l0; emit({ t: 'heal', lane, enemy: e.id }); } }); // 首领：没一口气打完，盾全长回来
+    return n;
+  }
+  const copy = s => ({ ...s, L: s.L.map(q => ({ ...q, E: q.E.map(e => ({ ...e })) })), R: s.R.map(e => ({ ...e })), H: s.H.slice(), T: s.T.slice() });
+
+  // 无尽模式：技能按出手次数冷却。cool 是冷却多久，cd 是还要几次，0 就能用。闯关没有这两样，什么都不变
+  const ready = s => { if (s.cd) { s.hammer = +(s.cd.hammer === 0); s.swap = +(s.cd.swap === 0); } };
+  const rest = (s, k) => { if (s.cd) { s.cd = { ...s.cd, [k]: s.cool[k] }; ready(s); } };
+  const tick = s => { if (s.cd) { s.cd = Object.fromEntries(Object.entries(s.cd).map(([k, v]) => [k, Math.max(0, v - 1)])); ready(s); } };
+  // 推怪：每条路都退 PUSH 格，最多退回起点
+  function push(s0) { if (s0.cd?.push !== 0 || status(s0) !== 'playing' || !s0.L.some(q => q.E.length && q.dist < q.D)) return null; const s = copy(s0), ev = []; rest(s, 'push'); s.L.forEach((q, lane) => { if (q.E.length && q.dist < q.D) { q.dist = Math.min(q.D, q.dist + PUSH); ev.push({ t: 'push', lane, dist: q.dist }); } }); ev.push({ t: 'end', status: status(s) }); return { state: s, events: ev }; }
+  // 加速：攒满 12 份全体多走一步。走过桌子照样掉心，一次出手可能掉几颗
+  function hurry(s, ev) { if (!s.pace) return; s.beat += s.pace; for (; s.beat >= 12; s.beat -= 12) { const here = s.L.map(q => q.E.length); if (s.hearts > 0 && here.some(Boolean)) { ev.push({ t: 'rush' }); advance(s, ev, here); } } }
+
+  // 两边各走一步；刚补进空路的（here 里是 0）不走
+  function advance(s, ev, here) {
+    s.L.forEach((q, lane) => {
+      if (!here[lane]) return;
+      if (q.dist > 0) { q.dist--; ev.push({ t: 'step', lane, dist: q.dist }); }
+      else if (s.max) { s.hearts--; q.dist = q.D; ev.push({ t: 'crush', lane, card: s.T.shift(), hearts: s.hearts, dist: q.dist }); }
+      else { s.dead = true; ev.push({ t: 'reach', lane }); }
+    });
+  }
+  const canDraw = s => more(s) > 0 && s.H.length < HAND && status(s) === 'playing';
+  const upcoming = (s, n = DRAW) => [...(s.deck || '')].slice(s.di, s.di + n);
+
+  // 打出第 i 张手牌（'D' 是摸牌），lane 是两边都能打时选的路。返回新状态和按顺序发生的事件，原状态不变（撤回直接用旧状态）。
+  function play(s0, i, lane) {
+    if (i === 'D') {
+      if (!canDraw(s0)) return null; const s = copy(s0), cards = [], ev = [{ t: 'draw', cards }]; s.plays++;
+      for (const c of upcoming(s)) if (s.H.length < HAND) { const card = { id: s.next++, c }; s.di++; s.H.push(card); cards.push(card); }
+      ev.push({ t: 'end', status: status(s) }); return { state: s, events: ev };
+    }
+    if (status(s0) !== 'playing' || !s0.H[i]) return null;
+    lane = aim(s0, i, lane);
+    const s = copy(s0), card = s.H.splice(i, 1)[0], ev = [{ t: 'play', card, index: i }], downs = s.L.map(() => 0);
+    s.plays++; s.T.push(card);
+    const n = run(s, downs, 0, e => ev.push(e.t === 'hit' ? { ...e, waited: e.card.id !== card.id } : e), lane);
+    s.best = Math.max(s.best, n);
+    if (s.goal === 'nest' && n > 1) { s.hp = Math.max(0, s.hp - n); ev.push({ t: 'nest', dmg: n, hp: s.hp }); }
+    if (ev.some(e => e.t === 'hit')) { tick(s); if (status(s) !== 'won' && left(s)) { advance(s, ev, s.L.map(q => q.E.length)); hurry(s, ev); } } // 出手了，怪才走一步；放桌上、摸牌都不走
+    if (status(s) !== 'won') refill(s, e => ev.push(e));
+    if (s.blow && n >= 3 && s.R.length > s.see) { s.see++; ev.push({ t: 'fog', see: s.see }); }
+    ev.push({ t: 'end', status: status(s) });
+    return { state: s, events: ev };
+  }
+  // 这张牌现在能打哪几条路。aim：没选就打近的，一样近打左边
+  const choices = (s, i) => s.L.map((q, k) => k).filter(k => s.L[k].E.length && (s.H[i].c === '*' || s.H[i].c === s.L[k].E[0].l[0]));
+  const aim = (s, i, lane) => { const c = choices(s, i); return c.includes(lane) ? lane : c.sort((a, b) => s.L[a].dist - s.L[b].dist || a - b)[0]; };
+
+  const key = s => (s.need ? Math.min(s.best, s.need) + '|' : '') + s.L.map(q => q.E.length + (q.E[0]?.l || '') + q.dist).join('/') + '|' + s.H.map(c => c.c).sort().join('') + '|' + s.T.map(c => c.c).join('') + '|' + s.R.length + '/' + s.hp + '/' + s.hearts + '/' + s.di + '/' + s.L.map(q => q.E.map(e => e.id).join('.')).join(':');
+  // 同色的手牌没有区别，只算一次
+  const moves = s => s.H.map((c, i) => i).filter(i => s.H.findIndex(c => c.c === s.H[i].c) === i);
+  // 道具，每局各一次，不算一步，敌人不走。求解器不会用，所以每关不靠道具也能过。
+  // 锤子：离桌子最近的 SMASH 个直接倒（一样近先左），牌进手牌；首领和发光的怪打不动，也不算连倒
+  function targets(s) { const out = [], q = s.L.map(() => 0); while (s.hammer && out.length < SMASH) { let l = -1; s.L.forEach((x, k) => { const e = x.E[q[k]]; if (e && !e.king && !e.glow && (l < 0 || x.dist + q[k] < s.L[l].dist + q[l])) l = k; }); if (l < 0) break; out.push({ lane: l, id: s.L[l].E[q[l]++].id }); } return out; }
+  function smash(s0) {
+    const hit = targets(s0); if (!hit.length || status(s0) !== 'playing') return null; const s = copy(s0), ev = []; s.hammer--; rest(s, 'hammer'); s.helped = 1;
+    for (const { lane, id } of hit) { const e = s.L[lane].E.shift(), drops = [...e.d].map(c => { const card = { id: s.next++, c }; s.H.push(card); return card; }); ev.push({ t: 'smash', lane, enemy: id, drops }); }
+    if (status(s) !== 'won') refill(s, e => ev.push(e)); ev.push({ t: 'end', status: status(s) }); return { state: s, events: ev };
+  }
+  // 换牌：手牌全放掉，从牌堆拿同样张数，手上没牌就拿 DRAW 张
+  function swap(s0) { if (!s0.swap || !more(s0) || status(s0) !== 'playing') return null; const s = copy(s0), n = s.H.length || DRAW; s.swap--; rest(s, 'swap'); s.helped = 1; s.H = upcoming(s, n).map(c => ({ id: s.next++, c })); s.di += s.H.length; return { state: s, events: [{ t: 'swap', cards: s.H }, { t: 'end', status: status(s) }] }; }
+  // 完整的选择：[第几张, 哪条路]
+  const options = s => moves(s).flatMap(i => { const c = choices(s, i); return c.length > 1 ? c.map(k => [i, k]) : [[i]]; }).concat(canDraw(s) ? [['D']] : []);
+  const kills = (s, i) => s.L.some(q => q.E.length && (q.E[0].l[0] === s.H[i].c || s.H[i].c === '*'));
+
+  // 普通版（free）能把桌上任意一张牌拿回手里：不花代价，怪不走（2026-12-30 用户定）。困难版不行
+  function take(s0, id) { const j = s0.T.findIndex(c => c.id === id); if (!s0.free || j < 0 || status(s0) !== 'playing') return null; const s = copy(s0); s.H.push(...s.T.splice(j, 1)); return s; }
+  const back = s0 => { if (!s0.free || !s0.T.length) return s0; const s = copy(s0); s.H.push(...s.T); s.T = []; return s; }; // 能拿回就等于桌上的牌都还在手里
+
+  // 算不完就当作还能赢，免得误报
+  function canWin(s, cap = 60000) {
+    const memo = new Map();
+    const f = s => {
+      const st = status(s); if (st !== 'playing') return st === 'won';
+      const k = key(s); if (memo.has(k)) return memo.get(k); if (memo.size > cap) return true;
+      const next = options(s).map(([i, l]) => { const x = play(s, i, l); return x.events.some(e => e.t === 'hit') ? back(x.state) : x.state; }).sort((a, b) => (a.hp - b.hp) || left(a) - left(b)); // 先试进展大的
+      const r = next.some(f); memo.set(k, r); return r;
+    };
+    return f(back(s));
+  }
+
+  // 如果排头现在就倒下，桌上哪些牌会跟着冲（画面用来让它们提前躁动）
+  function primed(s0) {
+    let best = []; const mine = new Set(s0.T.map(c => c.id));
+    s0.L.forEach((q0, lane) => {
+      if (!q0.E.length) return; const s = copy(s0), ids = []; s.L[lane].E.shift(); s.R = []; s.more = 9; s.goal = 'clear';
+      run(s, s.L.map(() => 0), 1, e => { if (e.t === 'hit' && mine.has(e.card.id)) ids.push(e.card.id); }, lane);
+      if (ids.length > best.length) best = ids;
+    });
+    return best;
+  }
+
+  // random 乱出能赢的概率；max 赢的前提下最长连倒；greedy 见一个打一个最多连倒几个，greedyWin 这样打能赢的概率
+  function analyse(level) {
+    const s0 = start(level);
+    const search = pick => {
+      const memo = new Map();
+      const rec = s => {
+        const st = status(s); if (st === 'won') return { p: 1, m: s.best }; if (st === 'lost') return { p: 0, m: 0 };
+        const k = key(s) + '|' + s.best; if (memo.has(k)) return memo.get(k);
+        let p = 0, m = 0; const o = pick(s); for (const i of o) { const r = rec(play(s, i).state); p += r.p; m = Math.max(m, r.m); }
+        const r = { p: p / o.length, m }; memo.set(k, r); return r;
+      };
+      return rec(s0);
+    };
+    const a = search(moves), g = search(s => { const o = moves(s), k = o.filter(i => kills(s, i)); return k.length ? k : o; });
+    return { random: a.p, max: a.m, greedy: g.m, greedyWin: g.p, enemies: left(s0) };
+  }
+  // 一条连倒最长的赢法，优先多用万能牌
+  function bestLine(level) {
+    const { max } = analyse(level); let b = null; const seen = new Set();
+    const go = (s, path, wild) => {
+      const st = status(s); if (st === 'won') { if (s.best === max && (!b || wild > b.wild)) b = { path, wild }; return; } if (st === 'lost') return;
+      const k = key(s) + '|' + s.best + '|' + wild; if (seen.has(k)) return; seen.add(k);
+      for (const i of moves(s)) go(play(s, i).state, [...path, i], wild + (s.H[i].c === '*'));
+    };
+    go(start(level), [], 0); return { max, ...b };
+  }
+
+  return { COLORS, HAND, WILD_AT, CAP, DRAW, SHOW, more, ready, push, targets, smash, swap, take, start, thin, choices, aim, canDraw, upcoming, options, copy, left, play, status, canWin, primed, analyse, bestLine };
+});
+</script><script>
+// 关卡只是数据。map 第几张地图，no 第几关。e 敌人（R>Y 被红牌打倒、背黄牌；BR>YG! 带盾的精英，要两张；~ 会发光；# 首领，所有盾要一口气打完；^ 相克怪，写的是要出的牌：B 炭石怕水，Y 水母怕雷，R 枯木怕火，G 雷云怕草），h 开局手牌。
+// 两条路时 e 写成 [左, 右]；r 预备队，k 牌堆，都是固定的，重来不变；cap 每条路最多站几个；hearts 几颗心，每关都是 3。没有 k 就不能摸牌。
+// d 是离红点几格，每关都是 3：每出手一次近一步，第 4 次出手后掉一颗心、退回 3 格。star 第三颗星要几连。fast 走错了马上停。
+// 出题用 gen6.cjs。normal 是普通模式，hard 是同一关的困难版：要选对的次数是普通版的 1.5 倍。两种模式每次出手前最多想 4 张牌就能过。
+(function (r, f) { if (typeof module === 'object' && module.exports) module.exports = f(); else r.LEVELS = f(); })(typeof self !== 'undefined' ? self : this, () => Object.assign([
+  // 地图一：一条路，不能摸牌。前 5 关是手写的新手教程，每关先弹一张图（game.js 的 LESSON）：1 同色打同色，2 怪掉的牌进手牌、拿来打下一个，3 掉的牌直接冲向下一个（need：一口气倒够几个才算过），4 传导加盾牌；5 万能牌：一口气倒 5 个送一张，没有它过不了，6 正式开始、怪变多，7 加精英，8 松一下，9 三个精英，10 首领
+  { map: 1, no: 1, e: 'R B Y G', h: 'YGRB', d: 3, hearts: 3, star: 2, fast: 1 },
+  { map: 1, no: 2, e: 'R>Y B>G Y G', h: 'RB', d: 3, hearts: 3, star: 2, fast: 1 },
+  { map: 1, no: 3, e: 'R B>Y Y', h: 'RB', d: 3, hearts: 3, need: 3, star: 3, fast: 1 },
+  { map: 1, no: 4, e: 'R G>B BY>R! R', h: 'GYR', d: 3, hearts: 3, star: 4 },
+  { map: 1, no: 5, e: 'R B>Y Y G>R R B>Y Y', h: 'RGB', d: 3, hearts: 3, star: 7 },
+  { map: 1, no: 6, e: 'R>Y G>R Y>Y B>R R>Y G>Y B>B G>R', h: 'RGGBB', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 7, e: 'G>G B>Y Y>R G>G B>G R>G G>B BY>YG! B>R', h: 'RGBYB', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 8, e: 'R>R G>G Y R>G G>Y B>G Y>G G>Y R>R', h: 'BYYGR', d: 3, hearts: 3, star: 7 },
+  { map: 1, no: 9, e: 'Y>B R>R B BG>GG! R>Y BG>RY! RY>YB! B>Y Y>Y B', h: 'YRGBB', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 10, e: 'G Y>R B>B R>Y Y>G B>Y Y>Y R>B YRB#', h: 'RYRBG', d: 3, hearts: 3, star: 7 },
+  // 地图二：两条路，每次出手两边都走一步。1 只跳一次，2 跨路，3 来回跨，4 不摸牌就过不了，5 红心，6 后面还有人，7 加精英，8 一网打尽，9 老巢，10 精英（用户 2026-12-29 要求对调）
+  { map: 2, no: 1, e: ['R B>Y Y>G R', 'G Y G'], h: 'BRYR', d: 3, hearts: 3, star: 5 },
+  { map: 2, no: 2, e: ['B>B R>G Y>Y B', 'B R>R B>Y Y'], h: 'RBBY', d: 3, hearts: 3, star: 6 },
+  { map: 2, no: 3, e: ['B R G>B Y>Y', 'R Y>R B R>R'], h: 'GYBRY', d: 3, hearts: 3, star: 6 },
+  { map: 2, no: 4, e: ['Y B>B G>B B G', 'B>Y R>B G>B R>B G>B'], h: 'RBG', d: 3, hearts: 3, k: 'GYRBRBYG', star: 8 },
+  { map: 2, no: 5, e: ['R>R Y B>G R>R', 'R>R G B>R R>R'], r: 'B>G Y G>Y B>G', cap: 4, h: 'RGB', d: 3, hearts: 3, k: 'RGYBGRYB', star: 7 },
+  { map: 2, no: 6, e: ['G>Y B>B R>Y', 'G>B Y>Y R>G'], r: 'G R>G Y R>B', cap: 3, h: 'YGRG', d: 3, hearts: 3, k: 'GBYRRBYG', star: 6 },
+  { map: 2, no: 7, e: ['G Y>Y R', 'G B R>B'], r: 'G>G RB>GG! G>G R>G Y>G R>B', cap: 3, h: 'RGBG', d: 3, hearts: 3, k: 'YGRBRYGBBR', star: 6 },
+  { map: 2, no: 8, goal: 'net', e: ['B G>R~ Y', 'R>R G B>R~'], r: 'Y>B G>B Y>Y B R>B Y>B G', cap: 3, h: 'YGYR', d: 3, hearts: 3, k: 'BYGRBGYRRY', star: 6 },
+  { map: 2, no: 9, goal: 'nest', hp: 11, e: ['B>B G Y', 'G>R B>Y R'], r: 'G>Y B G>R Y>Y G>Y Y>B R>B G B>B R>B G>B R>B Y G>Y', cap: 3, h: 'BGYR', d: 3, hearts: 3, k: 'RBGYBRYGGR', star: 6 },
+  { map: 2, no: 10, e: ['R B>Y G>B', 'Y>B G R>R'], r: 'BY>GB! R G GB>BG! R Y R>B', cap: 3, h: 'GBGYG', d: 3, hearts: 3, k: 'RBGYBRYGBR', star: 6 },
+  // 地图三：相克。1 两种怪，2 三种，3 四种，4 和普通怪混在一起（左边火怪出红，右边怕水的炭石出蓝），5 混合。身上不写弱点，靠长相认
+  { map: 3, no: 1, e: ['B^ Y^ B>Y^ B>Y^ Y>Y^ B^', 'Y^ Y>B^ B>Y^ Y^ B^ B^'], h: 'BYY', d: 3, hearts: 3, k: 'YBYBYBYB', star: 8 },
+  { map: 3, no: 2, e: ['R>R^ B>R^ R>R^', 'R^ B^ Y>R^'], r: 'Y>B^ R>R^ Y>R^ B>R^ Y>R^', cap: 3, h: 'RBY', d: 3, hearts: 3, k: 'YBRYBRBR', star: 6 },
+  { map: 3, no: 3, e: ['G^ B>R^ R>R^ Y>G^', 'Y>G^ R^ G>G^ B^'], r: 'Y^ R>B^', cap: 4, h: 'GRBR', d: 3, hearts: 3, k: 'GBRYBGYR', star: 7 },
+  { map: 3, no: 4, e: ['R Y>Y^ G>G^', 'B^ Y>R^ B>R^'], r: 'R Y>Y^ G B', cap: 3, h: 'RYGG', d: 3, hearts: 3, k: 'GRYBGYBR', star: 6 },
+  { map: 3, no: 5, e: ['Y>Y^ B>G Y R>Y^', 'B^ G^ B^ Y>G^'], r: 'B>Y R>G RG>GG! B>G^', cap: 4, h: 'GBBR', d: 3, hearts: 3, k: 'BRGYRGYB', star: 6 },
+], { hard: [
+  { map: 1, no: 1, e: 'Y R G>B B>Y Y R>R B>R G>R', h: 'GYRBR', d: 3, hearts: 3, star: 7 },
+  { map: 1, no: 2, e: 'G>R R>R Y>B B R>Y G>Y Y B>G', h: 'YRGB', d: 3, hearts: 3, star: 7 },
+  { map: 1, no: 3, e: 'B>G Y>R R>B G>B B>R G>B Y>B R>B', h: 'BGRY', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 4, e: 'G>Y B>B RY>YG! YG>RB! R B>B G>Y Y>R', h: 'BGRYY', d: 3, hearts: 3, star: 7 },
+  { map: 1, no: 5, e: 'B>G G>B Y>B R>Y Y R>G G>R Y>R G>Y', h: 'RYRBG', d: 3, hearts: 3, star: 8 },
+  { map: 1, no: 6, e: 'R>R B>G R>B B>B Y G>G B>R G>G Y', h: 'BGBRY', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 7, e: 'R>B Y>R G>B Y>B RB>YG! Y>Y G>B B>R YG>YY! R>Y', h: 'GYYYR', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 8, e: 'B>Y R>Y B>R R>Y G>B Y R>G B>G G B>B', h: 'RBBBG', d: 3, hearts: 3, star: 7 },
+  { map: 1, no: 9, e: 'G>B R>G GB>BR! G>G Y>R GR>GY! Y>Y B>Y YG>GR! B>G', h: 'RGGGY', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 10, e: 'Y>B R>Y G>B B>Y Y>B R>R B>Y G>G B GBR#', h: 'GGBYR', d: 3, hearts: 3, star: 7 },
+  { map: 2, no: 1, e: ['R>B Y>R R>B B>Y G>R', 'B Y>G G R>B G>R'], h: 'GYRB', d: 3, hearts: 3, star: 7 },
+  { map: 2, no: 2, e: ['B>Y G>Y B G>Y Y>Y', 'G>B B>G Y>Y R Y>R'], h: 'GBRB', d: 3, hearts: 3, star: 8 },
+  { map: 2, no: 3, e: ['R>Y G>R B>B Y G', 'Y B>R Y>R B>Y R>Y'], h: 'YBRGB', d: 3, hearts: 3, star: 8 },
+  { map: 2, no: 4, e: ['Y>B B>Y G B>G G>G', 'B>Y R>G G>G Y B>G'], h: 'YGRG', d: 3, hearts: 3, k: 'BGRYRBYG', star: 7 },
+  { map: 2, no: 5, e: ['R Y B>Y Y', 'G>G B Y>R G>Y'], r: 'G>G B Y', cap: 4, h: 'RGYY', d: 3, hearts: 3, k: 'YBGRGYBR', star: 7 },
+  { map: 2, no: 6, e: ['G>R Y>B B>G', 'B Y>R R>G'], r: 'R>G B Y B>G R>R Y>G', cap: 3, h: 'BRRY', d: 3, hearts: 3, k: 'RBYGGBRYBR', star: 6 },
+  { map: 2, no: 7, e: ['R>B G>R Y>G', 'Y>B B>R Y'], r: 'GB>RR! Y R>R GY>GR! R>Y G>Y B>B', cap: 3, h: 'GGBR', d: 3, hearts: 3, k: 'YBRGGYBRGR', star: 6 },
+  { map: 2, no: 8, goal: 'net', e: ['R>G~ G>G R>B~', 'G>G B G~'], r: 'B>Y Y>B R>B G>Y B Y>R G>Y Y>R', cap: 3, h: 'RBYR', d: 3, hearts: 3, k: 'YGRBRYBGGB', star: 6 },
+  { map: 2, no: 9, goal: 'nest', hp: 14, e: ['B G>B R', 'G>B R Y'], r: 'G B G B>R Y B>Y Y>Y B>B Y>R G>B Y>R R Y>Y R>G B>B G>G', cap: 3, h: 'BBRY', d: 3, hearts: 3, k: 'GYBRBGYRRG', star: 6 },
+  { map: 2, no: 10, e: ['R>R B>R Y', 'Y>G B>R G>Y'], r: 'B BR>GR! GB>RG! G>R R RY>YY! R G>Y', cap: 3, h: 'YGYRB', d: 3, hearts: 3, k: 'BYGRBYRGBG', star: 6 },
+  { map: 3, no: 1, e: ['Y>Y^ B>B^ R^ Y^ R>Y^ Y>Y^', 'Y>Y^ R>Y^ B^ R>Y^ Y>R^ R>B^'], h: 'YRB', d: 3, hearts: 3, k: 'YBRBRYBY', star: 11 },
+  { map: 3, no: 2, e: ['G^ Y^ R>G^', 'R>B^ B>G^ R>R^'], r: 'B^ Y^ R>B^ G>Y^', cap: 3, h: 'GBYY', d: 3, hearts: 3, k: 'YGRBRYGB', star: 6 },
+  { map: 3, no: 3, e: ['B^ R>R^ Y^ R>R^', 'Y^ B>B^ G^ Y>B^'], r: 'B>R^ GR>GB!^ G>R^ Y^', cap: 4, h: 'GBYB', d: 3, hearts: 3, k: 'GBYRYRGB', star: 7 },
+  { map: 3, no: 4, e: ['R>Y G>R^ Y>R^', 'B>R^ Y^ G>B^'], r: 'G>R R YB>BB!^ G>R R B', cap: 3, h: 'YGRY', d: 3, hearts: 3, k: 'GBYRRYGBBR', star: 6 },
+  { map: 3, no: 5, e: ['B G>Y^ B^ G', 'B>Y^ R>Y B Y>B'], r: 'B>B^ G GY>GG! YB>YB!^ R>G B>G^', cap: 4, h: 'YRBY', d: 3, hearts: 3, k: 'YBRGYGBRRG', star: 6 },
+] }));
+</script><script>
+// 无尽模式：波次、增益、技能冷却、检查点。只有数据和规则，画面在 game.js。随机数种子存在状态里，刷新网页结果不变
+(function (r, f) { if (typeof module === 'object' && module.exports) module.exports = f(require('./engine.js')); else r.Endless = f(r.Engine); })(typeof self !== 'undefined' ? self : this, E => {
+  'use strict';
+  const C = 'RBYG', UNLOCK = 15, PICK = 3, POINT = 25, ROAD = 3, HAND = 4, ROAD_GAP = 12, HEART_GAP = 9;
+  // 技能按出手次数冷却，跨波继续算。数组是每一级的冷却，最后一级就是满级，之后不再出现
+  const COOL = { hammer: [9, 7, 6, 5, 4], push: [8, 6, 5, 4, 3], swap: [7, 6, 5, 4, 3], heavy: [6, 5, 4, 3, 2] };
+  const UPS = {
+    road: { name: '道路加长', icon: 'roadIcon' }, heart: { name: '多一颗心', icon: 'heartIcon' }, cards: { name: '牌堆加厚', icon: 'cardsIcon' },
+    hammer: { name: '铁锤', icon: 'hammer' }, push: { name: '推怪', icon: 'pushIcon' }, swap: { name: '换手牌', icon: 'swapIcon' }, heavy: { name: '重击', icon: 'heavyIcon' },
+  };
+  const DOES = { hammer: '打掉最近的 2 个，牌归你', push: '所有怪退后 2 格', swap: '换掉整手牌', heavy: '自动一下打掉两滴血' };
+
+  const roll = g => (g.seed = g.seed * 48271 % 2147483647) / 2147483647; // g 会被改
+  const any = (g, q) => q[Math.floor(roll(g) * q.length)];
+  const seed = n => { const g = { seed: Math.abs(Math.floor(n)) % 2147483646 + 1 }; for (let i = 0; i < 5; i++) roll(g); return g.seed; };
+  // 加速：每次出手攒 pace 份，满 12 份全体多走一步。第 45 波起每次都多走一步，之后每 15 波变快一次，而且一次比一次多，没有上限：增益是一格一格加的，这样总有追不上的一天
+  const pace = w => { if (w < 45) return w < 10 ? 0 : w < 20 ? 3 : w < 30 ? 4 : 6; const k = Math.floor((w - 45) / 15); return 12 + 3 * k * (k + 1); };
+  const fresh = n => ({ wave: 1, seed: seed(n), up: {}, cd: {}, hand: '', last: {}, from: 1 });
+  const lvOf = (g, k) => g.up[k] || 0, full = (g, k) => !!COOL[k] && lvOf(g, k) >= COOL[k].length;
+
+  // 牌堆：怪要的每种颜色都够（怪背的牌只按一半算），再多 spare 张，洗乱
+  function pile(g, need, drop, spare) {
+    const n = (s, c) => [...s].filter(x => x === c).length, q = [];
+    for (const c of C) for (let m = n(need, c) - Math.floor(n(drop, c) / 2); m > 0; m--) q.push(c);
+    for (let i = 0; i < spare; i++) q.push(any(g, C));
+    for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(roll(g) * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } return q.join('');
+  }
+  // 五种怪（用户 2026-12-30 定）：普通怪；克制怪 ^（也叫抵消怪，5 波起，要用克它的牌）；血条怪（同一种颜色打几次，30 波起两滴，60 波起有三滴）；
+  // 精英怪 !（血条由几种颜色组成，10 波起两种，35 波起有三种；40 波起每 5 波来一个厚血条：三种颜色、每种两滴，75 波起一次来两个）；
+  // 首领 #（每 25 波压轴，要一口气打完。第一块盾的颜色后面不能再有，不然那张牌一放就打出去，排不成一串，永远打不死）
+  const FIRST = { foil: 5, elite: 10, blood: 30, thick: 40 }; // 每种怪第一次出现的那一波，保证真的会来
+  const mix = (g, n) => { let q = C, l = ''; while (n--) { const c = any(g, q); l += c; q = q.replace(c, ''); } return l; }; // n 种不同的颜色
+  function wave(g0) {
+    const g = { ...g0 }, w = g.wave, n = 6 + Math.floor(w / 5), es = []; let need = '', drop = '';
+    const ramp = (from, a, k, max) => w < from ? 0 : Math.min(max, a + (w - from) * k), pf = ramp(FIRST.foil, .15, .005, .3), pe = ramp(FIRST.elite, .08, .003, .2), pb = ramp(FIRST.blood, .15, .01, .4);
+    for (let i = 0; i < n; i++) {
+      const c = any(g, C), r = roll(g), last = i === n - 1; let l = c, tag = '', d = roll(g) < .6 ? any(g, C) : '';
+      const kind = last && w % POINT === 0 ? 'king' : w >= FIRST.thick && w % 5 === 0 && (last || w >= 75 && i === n >> 1) ? 'thick' : i === 1 && ['foil', 'elite', 'blood'].find(k => FIRST[k] === w) || (r < pe ? 'elite' : r < pe + pb ? 'blood' : r < pe + pb + pf ? 'foil' : '');
+      if (kind === 'king') { l = mix(g, 1); const rest = C.replace(l, ''); for (let j = w < 50 ? 1 : 2; j--;) l += any(g, rest); tag = '#'; d = ''; }
+      else if (kind === 'thick') { l = [...mix(g, 3)].map(c => c + c).join(''); tag = '!%'; d = any(g, C) + any(g, C); }
+      else if (kind === 'elite') { l = mix(g, w >= 35 && roll(g) < .5 ? 3 : 2); tag = '!%'; d ||= any(g, C); }
+      else if (kind === 'blood') { l = c.repeat(w >= 60 && roll(g) < .35 ? 3 : 2); tag = '%'; }
+      else if (kind === 'foil') tag = '^';
+      need += l; drop += d; es.push(l + (d && '>' + d) + tag);
+    }
+    let h = g.hand; while (h.length < HAND) h += any(g, C);
+    const hearts = 3 + lvOf(g, 'heart'), k = pile(g, need, drop, 4 + 3 * lvOf(g, 'cards'));
+    const level = { map: Math.floor((w - 1) / 10) % 3 + 1, no: w, e: [es.slice(0, 3).join(' '), es.slice(3, 6).join(' ')], r: es.slice(6).join(' '), cap: 3, h, d: ROAD + lvOf(g, 'road'), hearts, k };
+    const s = E.start(level); s.free = true; s.endless = true; s.seed = g.seed; s.pace = pace(w); s.beat = 0; s.cd = {}; s.cool = {};
+    for (const q in COOL) if (lvOf(g, q)) { s.cool[q] = COOL[q][lvOf(g, q) - 1]; s.cd[q] = Math.min(g.cd[q] || 0, s.cool[q]); }
+    E.ready(s); return { level, state: s };
+  }
+  // 牌堆摸完可以洗一副新的，掉一颗心。所以不会卡死，输只有一种：心掉光
+  function reshuffle(s0) {
+    if (!s0.endless || E.more(s0) || E.status(s0) !== 'playing') return null;
+    const s = E.copy(s0), es = [...s.L.flatMap(q => q.E), ...s.R], g = { seed: s.seed }; s.hearts--; s.deck = pile(g, es.map(e => e.l).join(''), es.map(e => e.d).join(''), 4); s.di = 0; s.seed = g.seed;
+    return { state: s, events: [{ t: 'shuffle', hearts: s.hearts }, { t: 'end', status: E.status(s) }] };
+  }
+  // 还要出手几次，怪会多走；多走几步
+  function rush(s) { if (!s.pace) return null; let b = s.beat, n = 0; do { b += s.pace; n++; } while (b < 12); return { n, steps: Math.floor(b / 12) }; }
+  // 这一波打完，带走手牌、冷却和随机数，进下一波
+  const next = (g, s) => ({ ...g, wave: g.wave + 1, seed: s.seed, cd: { ...s.cd }, hand: [...s.H, ...s.T].map(c => c.c).slice(0, E.HAND).join('') });
+  // 三选一。done 是刚打完第几波。道路隔 12 波、加心隔 9 波才会再出现；技能满级就不再出现
+  function offer(g0, done) {
+    const g = { ...g0 }, far = (k, n) => !g.last[k] || done - g.last[k] >= n;
+    const pool = Object.keys(UPS).filter(k => k === 'road' ? done >= 9 && far(k, ROAD_GAP) : k === 'heart' ? far(k, HEART_GAP) : k === 'heavy' ? done >= 27 && !full(g, k) : !full(g, k));
+    const out = []; while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(roll(g) * pool.length), 1)[0]); return { g, out };
+  }
+  const take = (g, k, done) => ({ ...g, up: { ...g.up, [k]: lvOf(g, k) + 1 }, last: { ...g.last, [k]: done }, cd: COOL[k] ? { ...g.cd, [k]: 0 } : g.cd }); // 新学或升级的技能马上能用
+  // 选项上写的字：升级前后各是多少
+  function tell(g, k) {
+    const n = lvOf(g, k); if (k === 'road') return `怪从 ${ROAD + n + 1} 格外出发，现在 ${ROAD + n} 格`; if (k === 'heart') return `每波 ${3 + n + 1} 颗心，现在 ${3 + n} 颗`; if (k === 'cards') return '每波牌堆多 3 张';
+    return `${DOES[k]}。${n ? `冷却 ${COOL[k][n - 1]} 次出手，变成 ${COOL[k][n]} 次` : `每 ${COOL[k][0]} 次出手能用一次`}${n + 1 === COOL[k].length ? '，满级' : ''}`;
+  }
+  return { FIRST, UNLOCK, PICK, POINT, COOL, UPS, DOES, pace, fresh, wave, reshuffle, rush, next, offer, take, tell, seed, full };
+});
+</script><script>
+// 全部手写 SVG。颜色和形状一一对应，色觉障碍也能分清：红圆、蓝方、黄三角、绿菱。
+(function () {
+  const INK = '#1E1A2B', PAPER = '#FFFAF0';
+  const FILL = { R: '#F2503B', B: '#3F6BFF', Y: '#FFC22E', G: '#1FBF8F', '*': '#FFF3C4' }, DARK = { R: '#C2321F', B: '#2546C7', Y: '#E0921A', G: '#0F8F69', '*': '#8A5CF6' };
+  const NAME = { R: '红圆', B: '蓝方', Y: '黄三角', G: '绿菱', '*': '万能' };
+  const SHAPE = { // 以 (0,0) 为中心，半径约 1
+    R: r => `<circle r="${r}"/>`,
+    B: r => `<rect x="${-r * .9}" y="${-r * .9}" width="${r * 1.8}" height="${r * 1.8}" rx="${r * .26}"/>`,
+    Y: r => `<path d="M0 ${-r * 1.1}L${r * 1.12} ${r * .85}H${-r * 1.12}z"/>`,
+    '*': r => `<path d="${Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5, q = r * (i % 2 ? .62 : 1.18); return (i ? 'L' : 'M') + (Math.sin(a) * q).toFixed(1) + ' ' + (-Math.cos(a) * q).toFixed(1); }).join('')}z"/>`,
+    G: r => `<path d="M0 ${-r * 1.18}L${r * 1.12} 0 0 ${r * 1.18} ${-r * 1.12} 0z"/>`,
+  };
+  const glyph = (c, x, y, r, fill = '#fff') => `<g transform="translate(${x} ${y})" fill="${fill}" stroke="none">${SHAPE[c](r)}</g>`;
+  const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${inner}</svg>`;
+  // 有厚度的身体：深色打底，浅色往上收一点，再加一道高光
+  const HI = { R: 'M-15-9A18 18 0 0 1-5-17', B: 'M-16-8V-13Q-16-17-12-17H-6', Y: 'M-9-9L-3-19', G: 'M-14-9L-5-19', '*': 'M-7-12L-3-19' };
+  const solid = (c, r) => `<g fill="${DARK[c]}">${SHAPE[c](r)}</g><g fill="${FILL[c]}" stroke="none" transform="translate(0 ${-r * .09}) scale(.88)">${SHAPE[c](r)}</g><path d="${HI[c]}" transform="scale(${r / 25})" stroke="#fff" stroke-opacity=".6" stroke-width="3.4"/>`;
+
+  const eye = (x, y, r, dx = 0, dy = 0) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="none"/><circle cx="${x + dx}" cy="${y + dy}" r="${r * .52}" fill="${INK}" stroke="none"/>`;
+  // 四张牌四种脾气：红急、蓝困、黄皮、绿稳
+  const CALM = {
+    R: eye(-7, 0, 5.4, 1, -1.5) + eye(7, 0, 5.4, 1, -1.5) + '<path d="M-5 10q5 5 10 0" stroke-width="2.6"/>',
+    B: eye(-7, 0, 5.4, 0, 1) + eye(7, 0, 5.4, 0, 1) + `<path d="M-13-1.500H-1.500M1.500-1.500H13" stroke-width="3"/><path d="M-3 10H3" stroke-width="2.6"/>`,
+    Y: eye(-6, 3, 4.8, 1, -1.5) + eye(6, 3, 4.8, 1, -1.5) + '<path d="M-3 11q5 2 7-2" stroke-width="2.6"/>',
+    '*': eye(-6, 1, 4.6, 1, -1) + eye(6, 1, 4.6, 1, -1) + '<path d="M-4 9q4 4 8 0" stroke-width="2.6"/>',
+    G: eye(-6, -1, 5, 0, -1.5) + eye(6, -1, 5, 0, -1.5) + '<path d="M-4 9q4 3 8 0" stroke-width="2.6"/>',
+  };
+  const hot = c => { const y = c === 'Y' ? 3 : -1; return eye(-7, y, 6, 0, -2) + eye(7, y, 6, 0, -2) + `<path d="M-5 ${y + 8}h10q0 7-5 7t-5-7z" fill="${INK}" stroke-width="2"/>`; };
+
+  const card = c => svg(84, 100, `<rect x="2" y="5" width="80" height="94" rx="14" fill="${DARK[c]}"/><rect x="2" y="2" width="80" height="91" rx="14" fill="${PAPER}"/><path d="M2 27V16Q2 2 16 2H68Q82 2 82 16V27z" fill="${FILL[c]}"/>${c === '*' ? [...'RBYG'].map((k, i) => glyph(k, 15 + i * 18, 14.5, 7, FILL[k])).join('') : glyph(c, 17, 14.5, 7) + glyph(c, 67, 14.5, 7)}
+    <g transform="translate(42 63)">${HAT[c] ? `<g transform="scale(.8)">${HAT[c]}</g>` : ''}${solid(c, 22)}<g class="calm">${CALM[c]}</g><g class="hot">${hot(c)}</g></g>`);
+
+  // 四个朋友各带一点自己的元素：火苗、水滴、闪电、嫩芽。敌人和牌共用，打倒前后认得出是同一个
+  const HAT = {
+    R: `<path d="M-13-19Q-17-29-8-33-8-27-4-27-6-39 4-44 3-35 9-31 12-34 11-38 18-29 12-18z" fill="#FF9A2E"/><path d="M-4-22Q-5-29 2-34 2-28 6-22z" fill="#FFE27A" stroke="none"/>`,
+    B: `<path d="M0-44Q11-31 7-26 0-20-7-26-11-31 0-44z" fill="#8FD0FF"/><path d="M-3-29q0 3 3 4" stroke="#fff" stroke-width="2.4"/>`,
+    Y: `<path d="M4-47L-9-33H-1L-5-22 10-37H2z" fill="#FFF07A"/>`,
+    G: `<path d="M0-27V-33"/><path d="M0-32Q-3-44-17-42-15-30 0-32zM0-32Q3-44 17-42 15-30 0-32z" fill="#7BE07F"/>`,
+  };
+  // 地图三的相克怪：暗色身体、发光的空眼睛。身上不写弱点（2026-12-29 用户要求），靠长相认：是火就用水。键是要用的牌
+  // 炭石怪怕水、水母怕雷、枯木怪怕火、雷云怪怕草
+  const TINT = { B: ['#74303A', '#98464C'], Y: ['#2C4C8C', '#4570B8'], R: ['#2C6048', '#448A66'], G: ['#4A3C74', '#6A599C'] };
+  const BEAST = {
+    B: { ey: -11, art: `<path d="M-12-22Q-15-32-7-36-6-30-2-31-2-41 7-45 6-37 12-34 14-28 9-21z" fill="#FF9A2E"/><path d="M-22 25L-31 10-27-10-13-24 9-26 25-15 31 6 23 25z" fill="${TINT.B[0]}"/><path d="M-13-24L9-26 25-15 6-17-15-13-27-10z" fill="${TINT.B[1]}" stroke="none"/><path d="M-27 4l7 4-3 7M28 3l-7 3 2 8" stroke="#FF9A2E" stroke-width="3"/>` },
+    Y: { ey: -9, float: 1, art: `<path d="M-19 18q-6 7 0 13t-1 9M-7 22q-5 6 0 11t0 8M7 22q5 6 0 11t0 8M19 18q6 7 0 13t1 9" stroke="${INK}" stroke-width="8"/><path d="M-19 18q-6 7 0 13t-1 9M-7 22q-5 6 0 11t0 8M7 22q5 6 0 11t0 8M19 18q6 7 0 13t1 9" stroke="#7FC4F2" stroke-width="3.4"/><path d="M-30 16Q-33-30 0-30 33-30 30 16 24 26 17 18 9 27 0 19-9 27-17 18-24 26-30 16z" fill="${TINT.Y[0]}"/><path d="M-23-7Q-19-24-3-25" stroke="${TINT.Y[1]}" stroke-width="6"/><g fill="#7FC4F2" stroke="none"><circle cx="16" cy="-19" r="3"/><circle cx="23" cy="-9" r="2.2"/></g>` },
+    R: { ey: -7, art: `<path d="M-13-18L-20-33M-17-27l-10-1M13-18L18-36M16-28l10-4" stroke="${INK}" stroke-width="7"/><path d="M-20-33q-10-3-9-12 10 1 9 12zM26-32q2-10 11-9-1 9-11 9z" fill="#7BE07F"/><path d="M-25 26Q-19 10-21-14 0-24 21-14 19 10 25 26 14 21 8 27 0 21-8 27-14 21-25 26z" fill="${TINT.R[0]}"/><ellipse cy="-15" rx="21" ry="7" fill="${TINT.R[1]}"/><path d="M-9-15q9-5 17 0" stroke-width="2.2"/>` },
+    G: { ey: -9, float: 1, art: `<path d="M-14 20l-7 12h8l-4 11 15-16h-8l5-7zM14 20l-3 9h7l-4 12 13-16h-8l5-7z" fill="#FFD84A"/><path d="M-22 23Q-37 21-34 6-36-9-21-11-17-29 0-28 17-30 22-12 36-10 34 6 37 21 22 23z" fill="${TINT.G[0]}"/><path d="M-19-9Q-15-23-2-23" stroke="${TINT.G[1]}" stroke-width="6"/>` },
+  };
+  const beast = (c, l, d, boss, extras) => { const q = BEAST[c], y = q.ey + 7;
+    return svg(84, 84, `${q.float ? '' : '<g class="legs"><path d="M31 66v11h-7"/><path d="M53 66v11h7"/></g>'}<g transform="translate(42 44)">${q.art}
+      <g class="mad" stroke="none" fill="#FFF0A8"><path d="M-17 ${y - 5}L-4 ${y + 1}Q-6 ${y + 6}-11 ${y + 5}-17 ${y + 3}-17 ${y - 5}zM17 ${y - 5}L4 ${y + 1}Q6 ${y + 6} 11 ${y + 5} 17 ${y + 3} 17 ${y - 5}z"/></g>
+      <g class="ko" stroke="#FFF0A8"><path d="M-14 ${y - 3}l8 8m0-8l-8 8M6 ${y - 3}l8 8m0-8l-8 8"/></g></g>${extras}`); };
+  // 血条：一格一滴，颜色就是要出的牌，打掉的变暗；左边先打
+  const cells = (l, l0) => { const n = l0.length, w = n > 4 ? 13 : 16, x = 42 - n * w / 2, gone = n - l.length; return `<g transform="translate(${x} 69)"><rect x="-3" y="-3" width="${n * w + 6}" height="18" rx="4" fill="${INK}" stroke="none"/>${[...l0].map((c, i) => `<rect x="${i * w + 1}" width="${w - 2}" height="12" rx="1.500" fill="${i < gone ? '#57496E' : FILL[c]}" stroke="none"/>`).join('')}</g>`; };
+  const enemy = (l, d, boss, sh, l0) => { // sh 相克怪；l0 有就画血条，前面挂一块牌子写现在要打哪种颜色
+    const body = l[l.length - 1], shields = l0 ? (l[0] === body ? '' : l[0]) : l.slice(0, -1), blood = l0 ? cells(l, l0) : '', y = body === 'Y' ? 5 : 1;
+    const plates = [...shields].reverse().map((c, i, a) => { const k = a.length - 1 - i; return `<g transform="translate(${20 + k * 9} ${(l0 ? 44 : 55) - k * 7})"><path d="M-15-17H15V2Q15 15 0 22-15 15-15 2z" fill="${DARK[c]}"/><path d="M-11-14H11V2Q11 11 0 17-11 11-11 2z" fill="${FILL[c]}" stroke="none"/>${glyph(c, 0, -1, 7.5)}</g>`; }).join('');
+    const bag = [...d].map((c, i) => `<g transform="translate(${74 + i * 2} ${(d.length > 1 ? 9 : 16) + i * 35}) rotate(${10 - i * 14}) scale(${d.length > 1 ? 1.22 : 1.4})"><rect x="-12" y="-15" width="24" height="30" rx="5" fill="${PAPER}"/>${glyph(c, 0, 0, 8, FILL[c])}</g>`).join('');
+    const top = boss ? `<path d="M25 17l1-16 9 8 7-11 7 11 9-8 1 16z" fill="${FILL.Y}"/>` : '';
+    if (sh) return beast(body, l, d, boss, (boss ? `<g transform="translate(0 -4)">${top}</g>` : '') + `<g transform="translate(-10 8) scale(.9)">${plates}</g>` + bag);
+    return svg(84, 84, `<g class="legs"><path d="M32 68v9h-7"/><path d="M52 68v9h7"/></g><g transform="translate(42 44)">${boss ? '' : HAT[body]}${solid(body, 27)}
+      <g class="mad"><path d="M-15 ${y - 8}l11 5M15 ${y - 8}l-11 5" stroke-width="3.6"/>${eye(-7, y + 2, 4.6, 1, .8)}${eye(7, y + 2, 4.6, -1, .8)}<path d="M-7 ${y + 14}q3.500-4 7 0t7 0" stroke-width="2.8"/></g>
+      <g class="ko"><path d="M-12 ${y - 3}l8 8m0-8l-8 8M4 ${y - 3}l8 8m0-8l-8 8"/><circle cx="0" cy="${y + 13}" r="4" fill="${INK}"/></g></g>
+      ${boss ? `<path d="M25 17l1-16 9 8 7-11 7 11 9-8 1 16z" fill="${FILL.Y}"/>` : ''}${plates}${blood}${bag}`);
+  };
+  const dot = c => `<svg viewBox="-12 -12 24 24" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"><g fill="${FILL[c]}">${SHAPE[c](8.5)}</g></svg>`;
+  const crown = `<svg viewBox="-12 -12 24 24" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"><path d="M-9 8l-1-14 6 5 4-8 4 8 6-5-1 14z" fill="${FILL.Y}"/></svg>`;
+  const heart = (on, risk) => `<svg class="${risk ? 'risk' : ''}" viewBox="0 0 32 30" stroke="${INK}" stroke-width="3" stroke-linejoin="round"><path d="M16 27Q2 17 2 9.500A7 7 0 0 1 16 7 7 7 0 0 1 30 9.500Q30 17 16 27z" fill="${on ? FILL.R : '#fff'}" fill-opacity="${on ? 1 : .45}"/></svg>`;
+  const cloud = `<svg viewBox="0 0 300 96"><g fill="#C9D0E8"><ellipse cx="70" cy="60" rx="62" ry="32"/><ellipse cx="150" cy="54" rx="80" ry="40"/><ellipse cx="236" cy="60" rx="58" ry="30"/></g><g fill="#F3F5FF"><ellipse cx="66" cy="50" rx="56" ry="30"/><ellipse cx="118" cy="36" rx="52" ry="32"/><ellipse cx="184" cy="38" rx="56" ry="34"/><ellipse cx="238" cy="52" rx="52" ry="28"/><ellipse cx="150" cy="58" rx="90" ry="28"/></g></svg>`;
+  const sign = `<svg viewBox="0 0 92 56" stroke="${INK}" stroke-width="3" stroke-linejoin="round"><path d="M42 20h8v34h-8z" fill="#9A6A43"/><path class="l" d="M43 6H18L4 17l14 11h25z"/><path class="r" d="M49 6h25l14 11-14 11H49z"/></svg>`;
+  // 老巢：越砸越破，格子就是血
+  const nest = (hp, max) => { const q = hp / max; return `<svg ${hp ? '' : 'style="transform:scaleY(.4);transform-origin:50% 90%"'} viewBox="0 0 150 92" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><path d="M14 74Q10 26 46 20L58 4 75 18 94 2 104 20Q140 28 136 74z" fill="#6B4B8A"/><path d="M26 66Q26 38 50 34" stroke="#A583C9" stroke-width="5"/><path d="M52 74Q52 46 75 46T98 74z" fill="${INK}"/><circle cx="66" cy="62" r="4" fill="${FILL.Y}" stroke="none"/><circle cx="84" cy="62" r="4" fill="${FILL.Y}" stroke="none"/>${q < .7 ? '<path d="M112 28l-8 12 9 6-7 12"/>' : ''}${q < .4 ? '<path d="M36 28l8 10-9 8 6 10M88 12l-6 12 8 6"/>' : ''}
+    ${Array.from({ length: max }, (_, i) => `<rect x="${75 - max * 5.5 + i * 11}" y="78" width="9" height="11" rx="2.500" stroke-width="2" fill="${i < hp ? FILL.R : '#fff'}"/>`).join('')}</svg>`; };
+  // 首领：黑身体，胸前一排盾，打掉的变暗，下一张要打的最大
+  const king = (l, l0) => { const n = l0.length, done = n - l.length, w = 24;
+    return svg(84, 84, `<g class="legs"><path d="M28 70v10h-8"/><path d="M56 70v10h8"/></g><path d="M8 74Q2 24 20 18Q42 8 64 18 82 24 76 74 42 84 8 74z" fill="#3A2F5C"/><path d="M15 58Q10 30 26 23" stroke="#6A5A9C" stroke-width="5"/><path d="M20 17L19-8 32 5 42-13 52 5 65-8 64 17z" fill="${FILL.Y}"/><circle cx="42" cy="8" r="4" fill="${FILL.R}"/>
+      <g class="mad" fill="#FFF0A8" stroke="none"><path d="M20 30L38 38Q36 46 28 45 20 43 20 30zM64 30L46 38Q48 46 56 45 64 43 64 30z"/></g><g class="ko" stroke="#FFF0A8" stroke-width="4"><path d="M23 32l10 10m0-10l-10 10M51 32l10 10m0-10l-10 10"/></g>
+      ${[...l0].map((c, i) => { const x = 42 + (i - (n - 1) / 2) * w, on = i >= done, R = i === done ? 12 : 9.5; return `<g transform="translate(${x} 62)"><circle r="${R}" fill="${on ? DARK[c] : INK}" ${i === done ? 'stroke="#fff"' : ''}/>${on ? glyph(c, 0, 0, R * .56) : ''}</g>`; }).join('')}`); };
+  // 路口的门：两条路各有一个
+  const gate = svg(84, 84, `<path d="M8 78V38Q8 6 42 6T76 38V78z" fill="#57496E"/><path d="M20 78V42Q20 18 42 18T64 42V78z" fill="${INK}"/><path d="M12 40h8M14 58h6M64 40h8M64 58h6M42 6v12" stroke-width="2.4"/>`);
+  const hammer = svg(60, 60, `<path d="M27 24l7 0 4 30h-10z" fill="#9A6A43"/><path d="M8 8h36l8 6v10l-8 4H8z" fill="#8FD0FF"/><path d="M14 13h26" stroke="#fff"/>`), swapIcon = svg(60, 60, `<path d="M6 24Q10 6 32 8l0-6 16 12-16 12v-8q-14-2-16 8z" fill="${FILL.Y}"/><path d="M54 36Q50 54 28 52v6L12 46l16-12v8q14 2 16-8z" fill="${FILL.G}"/>`);
+  const undoIcon = svg(60, 60, `<path d="M24 6L6 22 24 38V28h10q10 0 10 9t-10 9H18v9h17q19 0 19-18T35 17H24z" fill="#fff"/>`), ringIcon = svg(60, 60, `<g stroke-width="3"><circle cx="30" cy="12" r="9" fill="${FILL.B}"/><circle cx="48" cy="30" r="9" fill="${FILL.R}"/><circle cx="30" cy="48" r="9" fill="${FILL.G}"/><circle cx="12" cy="30" r="9" fill="${FILL.Y}"/></g>`);
+  const pushIcon = svg(60, 60, `<path d="M8 6v48" stroke-width="6"/><path d="M18 22h18V10l20 20-20 20V38H18z" fill="${FILL.B}"/>`), heavyIcon = svg(60, 60, `<path d="M34 4L10 34h16l-6 22 28-32H31z" fill="${FILL.Y}"/>`);
+  const roadIcon = svg(60, 60, `<path d="M22 6h16l14 48H8z" fill="#A583C9"/><path d="M30 12v7M30 26v9M30 42v9" stroke="#fff" stroke-width="4"/>`), heartIcon = svg(60, 60, `<path d="M30 53Q5 35 5 19A13 13 0 0 1 30 14 13 13 0 0 1 55 19Q55 35 30 53z" fill="${FILL.R}"/>`), cardsIcon = svg(60, 60, `<rect x="6" y="12" width="28" height="38" rx="5" fill="${FILL.G}"/><rect x="24" y="8" width="30" height="42" rx="5" fill="${PAPER}"/><g transform="translate(39 29)" fill="${FILL.R}">${SHAPE.R(8)}</g>`);
+  window.Art = { pushIcon, heavyIcon, roadIcon, heartIcon, cardsIcon, undoIcon, ringIcon, hammer, swapIcon, king, gate, dot, heart, crown, cloud, sign, nest, card, enemy, FILL, DARK, NAME, INK };
+})();
+</script><script>
+// 新画风：把手写 SVG 缩成像素小图，再放大；背景是缓慢流动的色块。只管画面，不碰规则
+window.Pixel = (() => {
+  const U = 1.5, PAL = [], cache = new Map(), raw = { card: Art.card, enemy: Art.enemy, king: Art.king, dot: Art.dot, nest: Art.nest }; // 一个像素 = 1.5 个单位
+  for (const h of [Art.INK, '#FFFAF0', '#FFFFFF', '#FF9A2E', '#FFE27A', '#8FD0FF', '#FFF07A', '#7BE07F', '#3A2F5C', '#6A5A9C', '#FFF0A8', '#57496E', '#6B4B8A', '#A583C9', '#FFF3C4', '#FF8A72', '#7F9DFF', '#FFDD7E', '#6BDDB8', '#43366B', '#5F4F92', '#74303A', '#98464C', '#2C4C8C', '#4570B8', '#2C6048', '#448A66', '#4A3C74', '#6A599C', '#7FC4F2', '#FFD84A', ...Object.values(Art.FILL), ...Object.values(Art.DARK)]) PAL.push([1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const near = new Map(), snap = (r, g, b) => { const k = r >> 2 << 12 | g >> 2 << 6 | b >> 2; let q = near.get(k); if (!q) { let m = 1e9; for (const p of PAL) { const d = (p[0] - r) ** 2 * .5 + (p[1] - g) ** 2 + (p[2] - b) ** 2 * .4; if (d < m) { m = d; q = p; } } near.set(k, q); } return q; };
+  const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/svg+xml,' + encodeURIComponent(src); });
+  const xml = s => s.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+  async function raster(svg, x, y, w, h) { // 画小图，去掉半透明边，颜色归到固定色板
+    const W = Math.round(w / U), H = Math.round(h / U), im = await load(xml(svg.replace(/viewBox="[^"]*"/, `viewBox="${x} ${y} ${w} ${h}" width="${W}" height="${H}"`))), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H), p = d.data; for (let i = 0; i < p.length; i += 4) { if (p[i + 3] < 128) { p[i + 3] = 0; continue; } const q = snap(p[i], p[i + 1], p[i + 2]); p[i] = q[0]; p[i + 1] = q[1]; p[i + 2] = q[2]; p[i + 3] = 255; } g.putImageData(d, 0, 0); return c.toDataURL();
+  }
+  const hide = (s, k) => s.replaceAll(`class="${k}"`, 'display="none"');
+  async function make(svg, box, a, b) { // a 平时，b 激动或被打倒
+    if (cache.has(svg)) return; cache.set(svg, svg); const [x, y, w, h, vw, vh] = box, st = `left:${(x / vw * 100).toFixed(2)}%;top:${(y / vh * 100).toFixed(2)}%;width:${(w / vw * 100).toFixed(2)}%;height:${(h / vh * 100).toFixed(2)}%`;
+    const one = await raster(hide(svg, b), x, y, w, h), two = svg.includes(`class="${b}"`) ? await raster(hide(svg, a), x, y, w, h) : '';
+    cache.set(svg, `<span class="spr"><img alt="" draggable="false" class="${two ? a : ''}" style="${st}" src="${one}">${two ? `<img alt="" draggable="false" class="${b}" style="${st}" src="${two}">` : ''}</span>`);
+  }
+  const BOX = { card: [-3, -3, 90, 105, 84, 100], enemy: [-15, -18, 123, 105, 84, 84], king: [-15, -18, 123, 105, 84, 84], nest: [-3, -3, 156, 99, 150, 92] };
+  const ICONS = ['hammer', 'swapIcon', 'pushIcon', 'heavyIcon', 'roadIcon', 'heartIcon', 'cardsIcon'];
+  function foes(levels) { // 这些关里会出现的每一种怪；无尽模式每一波开始前也用它补画
+    const jobs = [];
+    for (const l of levels) for (const t of [].concat(l.e, l.r || []).join(' ').split(' ').filter(Boolean)) { const [a, d = ''] = t.replace(/[!~#^%]/g, '').split('>'), king = t.includes('#'), boss = t.includes('!'); for (let i = 0; i < a.length; i++) for (const bag of t.includes('~') ? [d, ''] : [d]) jobs.push(make(king ? raw.king(a.slice(i), a) : raw.enemy(a.slice(i), bag, boss, t.includes('^'), t.includes('%') && a), BOX.enemy, 'mad', 'ko')); }
+    return Promise.all(jobs);
+  }
+  async function ready(levels) {
+    const jobs = [...[...'RBYG*'].map(c => make(raw.card(c), BOX.card, 'calm', 'hot')), foes(levels)];
+    for (const l of levels) if (l.hp) for (let i = 0; i <= l.hp; i++) jobs.push(make(raw.nest(i, l.hp), BOX.nest, 'mad', 'ko'));
+    for (const k of ICONS) jobs.push(make(Art[k], [-2, -2, 64, 64, 60, 60], 'mad', 'ko'));
+    await Promise.all([...jobs, document.fonts?.load('24px "Deng Pixel"', '连倒').catch(() => 0)]); for (const k of ['card', 'enemy', 'king', 'nest']) Art[k] = (...a) => { const s = raw[k](...a); return cache.get(s) || s; }; for (const k of ICONS) Art[k] = cache.get(Art[k]) || Art[k];
+  }
+  let turn = 0;
+  async function road(c, html, w, h) { const me = ++turn, W = Math.round(w / 2.5), H = Math.round(h / 2.5), im = await load(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${W}" height="${H}">${html}</svg>`); if (me !== turn) return; c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, W, H), p = d.data; for (let i = 3; i < p.length; i += 4) p[i] = p[i] > 127 ? 255 : 0; g.putImageData(d, 0, 0); }
+  // 背景：反复扭曲坐标，得到像颜料搅动的色块。每张地图一组颜色和流向，首领关更暗；连倒越长转得越快、越亮
+  const SKY = [[[.62, .24, .20], [.36, .13, .17], [.83, .45, .22]], [[.13, .40, .50], [.09, .20, .33], [.22, .58, .56]], [[.36, .22, .52], [.17, .11, .30], [.60, .32, .58]]];
+  const cv = document.getElementById('swirl'), gl = cv.getContext('webgl', { antialias: false }); let u = null, phase = 0, prev = 0;
+  if (gl) {
+    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }, p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `precision highp float;uniform vec2 r;uniform float t,m,f;uniform vec3 A,B,C;
+      void main(){vec2 p=(gl_FragCoord.xy-.5*r)/r.y;float d=length(p);
+        if(m<.5){float a=atan(p.y,p.x)+1.6*exp(-d*1.4)+t*.05;p=d*vec2(cos(a),sin(a));}else{p.x+=.18*sin(p.y*3.+t*.2);p.y*=1.9;}
+        vec2 q=p*3.2+vec2(t*.06,-t*.04);for(int i=0;i<5;i++){float k=float(i)+1.;q+=vec2(sin(q.y*1.3+t*.16+k),cos(q.x*1.2-t*.13+k*1.7))*.62;}
+        float v=.5+.5*sin(q.x+q.y*.8),w=.5+.5*cos(q.x*.7-q.y);vec3 c=mix(B,A,smoothstep(.35,.42,v));c=mix(c,C,smoothstep(.74,.8,v*w+.18)*.55);
+        c*=1.+f*.5;c*=1.-.45*smoothstep(.35,1.1,d);gl_FragColor=vec4(c,1.);}`));
+    gl.linkProgram(p); gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(p, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    u = Object.fromEntries([...'rtmfABC'].map(k => [k, gl.getUniformLocation(p, k)]));
+  }
+  let cols = null;
+  function swirl(map, dark, now, fever, heat) {
+    const W = Math.ceil(innerWidth / 4), H = Math.ceil(innerHeight / 4), want = SKY[map].map(c => c.map(v => v * (dark ? .55 : 1))); cols = cols ? cols.map((c, i) => c.map((v, j) => v + (want[i][j] - v) * .06)) : want;
+    if (!gl) { cv.parentNode.style.background = `rgb(${cols[0].map(v => v * 255 | 0)})`; return; }
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } phase += Math.min(.05, Math.max(0, now - prev)) * (1 + heat * 1.2); prev = now;
+    gl.viewport(0, 0, W, H); gl.uniform2f(u.r, W, H); gl.uniform1f(u.t, phase); gl.uniform1f(u.m, map === 1 ? 1 : 0); gl.uniform1f(u.f, fever); 'ABC'.split('').forEach((k, i) => gl.uniform3fv(u[k], cols[i])); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  return { ready, foes, road, swirl };
+})();
+</script><script>
+// 声音全部现场合成，不用音频文件。两首轻快大调可选，连倒时只加层，不加速。
+window.Sound = (function () {
+  let ac, master, musicBus, sfxBus, noise, timer = null, step = 0, nextAt = 0;
+  const st = { heat: 0, track: 'hop', music: true, sfx: true };
+  const PENTA = [0, 3, 5, 7, 10];
+  const freq = n => 220 * Math.pow(2, n / 12);
+  const penta = i => freq(PENTA[i % 5] + 12 * Math.floor(i / 5));
+  
+  function init() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = 0.7; master.connect(comp);
+    musicBus = ac.createGain(); musicBus.connect(master);
+    sfxBus = ac.createGain(); sfxBus.connect(master);
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    apply();
+  }
+  const level = () => st.music ? (st.heat ? 0.2 : 0.55) : 0;
+  function apply() {
+    if (!ac) return;
+    musicBus.gain.setTargetAtTime(level(), ac.currentTime, st.heat ? 0.06 : 0.35); // 连倒时压低，打完慢慢回来
+    sfxBus.gain.setTargetAtTime(st.sfx ? 0.9 : 0, ac.currentTime, 0.02);
+  }
+  function tone(bus, type, f, at, len, vol, to) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, at);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, at + len);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(g).connect(bus); o.start(at); o.stop(at + len + 0.02);
+  }
+  function hiss(bus, at, len, vol, hp) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noise; f.type = 'highpass'; f.frequency.value = hp;
+    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    s.connect(f).connect(g).connect(bus); s.start(at, Math.random() * 0.5, len + 0.02);
+  }
+  function sweep(at, len, vol, from, to) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(to, at + len); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + len * .6); g.gain.exponentialRampToValueAtTime(.0001, at + len); s.connect(f).connect(g).connect(sfxBus); s.start(at, Math.random() * .5, len + .02); }
+  // ---- 乐器。数字是离 A3 的半音数，C4 = 3 ----
+  const B = () => musicBus;
+  const mallet = (n, t, v, len = .32) => { const f = freq(n); tone(B(), 'sine', f, t, len, v); tone(B(), 'sine', f * 4, t, .06, v * .3); tone(B(), 'triangle', f, t, .09, v * .4); };
+  const bass = (n, t, len, v = .42) => { const f = freq(n); tone(B(), 'triangle', f * 1.06, t, len, v, f); tone(B(), 'sine', f, t, len, v * .7); };
+  function band(at, len, vol, hz, q) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q; g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(.0001, at + len); s.connect(f).connect(g).connect(B()); s.start(at, Math.random() * .5, len + .02); }
+  const snap = (t, v = .5) => { band(t, .07, v, 2100, 3); band(t + .012, .05, v * .7, 1500, 4); };
+  const shake = (t, v) => hiss(B(), t, .035, v, 6500);
+  const stab = (ns, t, len, v) => ns.forEach(n => { tone(B(), 'triangle', freq(n), t, len, v); tone(B(), 'sine', freq(n) * 2, t, len * .5, v * .35); });
+  function whistle(n, t, len, v) { const o = ac.createOscillator(), l = ac.createOscillator(), d = ac.createGain(), g = ac.createGain(), f = freq(n); o.frequency.setValueAtTime(f * .97, t); o.frequency.exponentialRampToValueAtTime(f, t + .05); l.frequency.value = 5.5; d.gain.value = f * .008; l.connect(d).connect(o.frequency); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .04); g.gain.setValueAtTime(v, t + Math.max(.05, len - .06)); g.gain.linearRampToValueAtTime(0, t + len); o.connect(g).connect(B()); [o, l].forEach(x => { x.start(t); x.stop(t + len + .02); }); }
+
+  // 两首都是大调，速度固定。每小节 16 格，'.' 是空，'-' 是延长
+  const bars = t => t.split('|').map(b => b.trim().split(/\s+/));
+  const TRACKS = {
+    hop: { bpm: 116, swing: .1, // A 蹦跳：弹跳低音 + 响指 + 木琴
+      chords: [[-9, 7, 10, 15], [-12, 7, 10, 15], [-7, 5, 8, 12], [-2, 5, 10, 14], [-9, 7, 10, 15], [-5, 7, 10, 14], [-4, 8, 12, 15], [-2, 5, 10, 14]],
+      tune: bars('15 . . 19 . . 22 . 19 . 15 . 17 . . .|15 . . 12 . . 15 . 10 . . . . . . .|17 . . 20 . . 17 . 15 . 12 . 15 . . .|14 . . 17 . . 14 . 10 . . . 12 . 14 .|15 . . 19 . . 22 . 24 . 22 . 19 . . .|19 . . 22 . . 19 . 14 . . . . . . .|20 . 19 . 17 . 15 . 17 . . 12 . . . .|14 . . 14 . 15 . 17 . . 14 . 10 . . .') },
+    swing: { bpm: 100, swing: .3, // B 摇摆：走路低音 + 响指 + 口哨
+      chords: [[-9, 7, 10, 12], [-12, 3, 7, 10], [-4, 3, 8, 12], [-2, 5, 8, 10], [-9, 7, 10, 12], [-12, 3, 7, 10], [-7, 5, 8, 12], [-2, 5, 8, 10]],
+      tune: bars('22 - . 19 - . 15 . 19 - - - . . . .|22 - . 24 - . 22 . 19 - - . 15 . 17 .|20 - . 17 - . 15 . 12 - - - . . 15 .|17 - - . 19 - 17 . 14 - - - . . . .|22 - . 19 - . 15 . 19 - - - . . 22 .|24 - . 27 - . 24 . 22 - - . 19 . . .|20 - . 24 - . 20 . 17 - 15 - 12 - . .|14 - - . 17 - 14 . 15 - - - . . . .') },
+  };
+  const WALK = [0, 4, 7, 9];
+  function schedule() {
+    const T = TRACKS[st.track] || TRACKS.hop, cell = 60 / T.bpm / 4;
+    while (nextAt < ac.currentTime + .12) {
+      const s = step % 16, bar = Math.floor(step / 16), c = T.chords[bar % 8], t = nextAt + (s % 2 ? cell * T.swing : 0), h = st.heat, rest = Math.floor(bar / 8) % 3 === 2; // 每三遍歇一遍旋律
+      const raw = T.tune[bar % 8][s], n = raw === '.' || raw === '-' ? null : +raw;
+      if (st.track === 'swing') {
+        if (s % 4 === 0) bass(c[0] + (s ? (bar % 2 ? [0, -2, 3, 7] : WALK)[s / 4] : 0), t, .26, .4);
+        if (s === 6 || s === 15) stab(c.slice(1), t, .13, .075);
+        if (n !== null && !rest) { let k = 1; while (T.tune[bar % 8][s + k] === '-') k++; whistle(n, t, cell * k * .95, .1); if (h >= 3) mallet(n - 12, t, .14); }
+        if (rest && [0, 3, 6, 10].includes(s)) mallet(c[1 + (s % 3)] + 12, t, .12);
+      } else {
+        if ([0, 6, 8, 14].includes(s)) bass(c[0] + (s === 6 || s === 14 ? 7 : 0), t, .15);
+        if (s === 3 || s === 11) bass(c[0] + 12, t, .08, .26);
+        if (s % 4 === 2) stab(c.slice(1), t, .07, .06);
+        if (n !== null && !rest) mallet(n, t, .26);
+        if (rest && s % 3 === 0) mallet(c[1 + (s / 3) % 3] + 12, t, .13);
+      }
+      if (s === 4 || s === 12) snap(t, .45);
+      if (s % 2 === 0) shake(t, s % 4 === 2 ? .13 : .06);
+      // 连倒时只加层，不加速
+      if (h >= 1 && s % 2) shake(t, .1);
+      if (h >= 2) { mallet(c[1 + s % 3] + 12, t, .08, .14); if (s === 10 || s === 15) snap(t, .3); }
+      if (h >= 4 && s % 2 === 0) mallet(c[1 + (s / 2) % 3] + 24, t, .1, .16);
+      nextAt += cell; step++;
+    }
+  }
+  const fx = f => (...a) => { if (ac && st.sfx) f(ac.currentTime, ...a); };
+  return {
+    init, set(o) { Object.assign(st, o); apply(); },
+    start() { if (!ac || timer) return; step = 0; nextAt = ac.currentTime + 0.05; timer = setInterval(schedule, 25); },
+    stop() { clearInterval(timer); timer = null; },
+    duck(on) { if (ac) musicBus.gain.setTargetAtTime(on ? 0.02 : level(), ac.currentTime, on ? 0.03 : 0.15); },
+    pick: fx(t => { sweep(t, .06, 1, 2600, 5200); tone(sfxBus, 'triangle', 620, t, .07, .4, 880); }), // 第一次点：牌抬起来，轻轻一声
+    slap: fx(t => { sweep(t, .13, 1.1, 900, 4200); const q = t + .12; hiss(sfxBus, q, .05, .75, 1500); tone(sfxBus, 'triangle', 330, q, .06, .4, 150); tone(sfxBus, 'sine', 150, q, .09, .5, 60); }), // 打出去：刷——啪
+    place: fx(t => { tone(sfxBus, 'triangle', 392, t, 0.07, 0.3, 300); hiss(sfxBus, t, 0.04, 0.12, 3000); }),
+    ready: fx((t, n) => tone(sfxBus, 'square', penta(n + 9), t, 0.05, 0.08)),
+    hit: fx((t, n) => { // 连倒一个比一个高
+      tone(sfxBus, 'triangle', penta(n + 4), t, 0.26, 0.45); tone(sfxBus, 'triangle', penta(n + 6), t + 0.02, 0.22, 0.22);
+      tone(sfxBus, 'sine', 170, t, 0.13, 0.55, 48); hiss(sfxBus, t, 0.09, 0.3, 1200);
+    }),
+    tier: fx((t, big) => (big ? [3, 7, 10, 15, 19] : [7, 10, 15]).forEach((n, i) => tone(sfxBus, 'triangle', freq(n + 12), t + i * .035, big ? .7 : .35, .2))),
+    gain: () => ac ? musicBus.gain.value : null,
+    more: fx(t => { tone(sfxBus, 'sine', freq(22), t, .12, .22); tone(sfxBus, 'sine', freq(27), t + .07, .3, .26); }), // 续上了
+    shield: fx(t => { tone(sfxBus, 'square', 1480, t, 0.1, 0.12, 900); hiss(sfxBus, t, 0.14, 0.35, 4000); }),
+    drop: fx(t => { tone(sfxBus, 'square', 880, t, 0.05, 0.1); tone(sfxBus, 'square', 1174, t + 0.05, 0.1, 0.1); }),
+    step: fx(t => [0, .1].forEach((d, i) => tone(sfxBus, 'sine', 210 - i * 30, t + d, .07, .28, 120))), // 轻轻的脚步
+    crush: fx(t => { tone(sfxBus, 'sawtooth', 160, t, 0.25, 0.3, 50); hiss(sfxBus, t, 0.2, 0.4, 400); }),
+    boom: fx(t => { tone(sfxBus, 'sine', 110, t, 0.9, 0.9, 26); hiss(sfxBus, t, 0.8, 0.5, 300); [3, 7, 10, 15, 19, 22, 27].forEach((n, i) => tone(sfxBus, 'triangle', freq(n), t + 0.05 + i * 0.06, 0.6, 0.26)); }),
+    lose: fx(t => [10, 7, 3].forEach((n, i) => tone(sfxBus, 'triangle', freq(n), t + i * .16, .35, .25))),
+    undo: fx(t => tone(sfxBus, 'triangle', 300, t, 0.1, 0.25, 480)),
+  };
+})();
+</script><script>
+// 画面、输入和流程。规则在 engine.js，这里只回放事件。
+(function () {
+  'use strict';
+  const E = Engine, $ = id => document.getElementById(id), stage = $('stage'), actors = $('actors');
+  // 困难模式的第 i 关存在 HARD + i，这样普通关以后加到 100 关也不会串
+  let ew = null, eg = null; // 无尽模式：ew 是这一波的关卡，eg 是这一局的增益、冷却和第几波
+  const HARD = 100, END = 999, N = Endless, LV = i => i === END ? ew : i >= HARD ? LEVELS.hard[i - HARD] : LEVELS[i];
+  // 进度存两份：localStorage 和 cookie，读的时候合起来取最好的，缺一份就用另一份补。mem 保证两样都不让存时这次还能玩
+  const mem = {}, ls = k => { try { return JSON.parse(localStorage.getItem('card-queue4.' + k)); } catch { return null; } };
+  const load = (k, d) => mem[k] ?? ls(k) ?? d;
+  // cookie 很短，每关两个字符：最长连倒（36 进制，0 = 没过）和三颗星（0–7），最后是装备的技能
+  const CK = 'cardqueue4', obj = v => v && typeof v === 'object' ? v : {}, jar = () => { try { const m = document.cookie.match(new RegExp('(?:^|; )' + CK + '=([0-9a-z]*)\\.([a-z]*)')); if (!m) return {}; const done = {}, stars = {}; for (let i = 0; i * 2 + 1 < m[1].length; i++) { const d = parseInt(m[1][i * 2], 36), b = parseInt(m[1][i * 2 + 1], 36); if (d) { done[i] = d; stars[i] = [1, 2, 4].map(q => !!(b & q)); } } return { done, stars, skill: m[2] }; } catch { return {}; } };
+  const bake = () => { try { let t = ''; for (let i = 0; i < HARD + LEVELS.hard.length; i++) t += Math.min(35, mem.done[i] || 0).toString(36) + (mem.stars[i] || []).reduce((n, v, q) => n + (v ? 1 << q : 0), 0); document.cookie = `${CK}=${t}.${mem.skill || ''}; max-age=34560000; path=${location.pathname.replace(/[^/]*$/, '')}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; } catch { /* 不让存就算了 */ } };
+  const gather = () => { const c = jar(); mem.done ??= {}; mem.stars ??= {}; for (const p of [{ done: ls('done'), stars: ls('stars') }, c]) { for (const [i, v] of Object.entries(obj(p.done))) mem.done[i] = Math.max(mem.done[i] || 0, +v || 0); for (const [i, v] of Object.entries(obj(p.stars))) mem.stars[i] = [0, 1, 2].map(q => !!(mem.stars[i]?.[q] || v?.[q])); } mem.skill ??= ls('skill') ?? c.skill ?? ''; };
+  const save = (k, v) => { mem[k] = v; const own = ['done', 'stars', 'skill'].includes(k); if (own) gather(); for (const q of own ? ['done', 'stars', 'skill'] : [k]) try { localStorage.setItem('card-queue4.' + q, JSON.stringify(mem[q])); } catch { /* 还有 cookie */ } if (own) bake(); };
+  gather(); save('done', mem.done);
+  const kept = () => !!ls('done') || !!jar().done; // 至少有一处真的存下来了
+  const opt = { look: 'px', music: true, sfx: true, track: 'hop', motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, ...load('opt', {}) };
+  const done = load('done', {}), log = load('log', []); // done[关] = 最长连倒；记录只留在本机
+  const applyOpt = () => { save('opt', opt); Sound.set({ music: opt.music, sfx: opt.sfx, track: opt.track }); };
+  const TWO = () => s.L.length > 1;
+
+  let lv = 0, s = null, hist = [], busy = false, pending = -1, speed = 1, run = 0, rec = null;
+  let picking = -1, aiming = false, side; // 正在看结果的那张牌和它走的路
+  let vR = [], vL = [[]], vT = [], vP = []; // 画面上的敌人（按队伍）、桌上的牌、手牌
+  const all = () => vL.flat();
+
+  // ---------- 坐标 ----------
+  // 两套排版：横屏高 750、宽度跟着屏幕走；竖屏宽 420、高度跟着屏幕走。G 里是当前这一关的全部尺寸
+  let G = {}, k = 1;
+  const isTwo = () => Array.isArray(LV(lv).e), fills = () => { const L = LV(lv), d = [].concat(L.d)[0]; return d + Math.max(...[].concat(L.e).map(q => q.split(' ').length)) - 1; }; // 站得最远的人在第几格
+  function measure() {
+    const W = innerWidth, H = innerHeight, wide = W / H > 1, heart = !!LV(lv).hearts;
+    if (wide) {
+      const w = Math.max(1050, Math.min(1700, 750 * W / H)), cx = w / 2, hgap = Math.min(128, (cx - 262) / 2.5); G = { snug: w < 1150, wide, w, h: 750, cx, table: 440, tz: .95, tgap: 94, ty: 489, hy: 652, hz: hgap / 90, hgap, from: [cx, 40, .3], draw: [w - 140, 650], heart };
+      G.cw = Math.min(w, isTwo() ? 900 : 760); if (isTwo()) { const x = (w - G.cw) / 2 + 150, len = cx * 2 - 170 - x * 2 + Math.PI * 84 - 96, tile = Math.min(170, len / (fills() + .5)), hgap = Math.min(104, G.hgap); Object.assign(G, { z: Math.min(1.3, tile / 98), R: 84, v: 0, xs: [cx - 170, x], tile, hgap, hz: hgap / 90 }); } else if (fills() > 7) { const R = 57, len = (G.cw - 236) * 3 + Math.PI * R * 2, tile = len / (fills() + .5); Object.assign(G, { tile, z: Math.min(1.18, tile / 105), R, v: 0, three: true, table: 456, ty: 505 }); } // 人多就折三段，不往两边拉长
+      else { const len = (G.cw - 340) * 2 + Math.PI * 102, tile = Math.min(200, len / (fills() + .5)); Object.assign(G, { tile, z: Math.min(1.75, tile / 105), R: 102, v: 0 }); }
+    } else {
+      const h = Math.max(780, Math.min(920, 420 * H / W)), e = h - 780; G = { wide, w: 420, h, cx: 210, table: 438 + e * .8, tz: .72, tgap: 62, ty: 487 + e * .8, hy: (LV(lv).k ? 670 : 688) + e * .97, hz: .92, hgap: 80, from: [300, 150, .2], draw: [210, h - 28], heart };
+      if (isTwo()) { const v = e * .4, tile = Math.min((76 + Math.PI * 42 + v) / 3, (196 + (Math.PI * 42 + v) * 2) / (fills() + .5)); Object.assign(G, { R: 42, v, tile, z: Math.min(.92, tile / 80) }); } else { const R = 52, v = 6 + e * .3, len = 648 + (Math.PI * R + v) * 2, tile = Math.min(98, len / (fills() + .5)); Object.assign(G, { R, v, tile, z: Math.min(1.12, tile / 76) }); }
+    }
+    G.y = G.table - 10 - 38 * G.z; const x0 = G.wide ? (G.w - G.cw) / 2 : 0, x1 = G.w - x0; G.mid = [G.cx, G.wide ? 240 : 300]; G.id = [wide, Math.round(G.w), Math.round(G.h)].join();
+    // 路由几段直线和半圆拼成：[终点 x]，每段之后拐弯往上
+    const { w, cx, R } = G; G.legs = isTwo() ? wide ? [[G.xs[0], G.xs[1]], [G.xs[1], cx - 96]] : [[56, 124], [124, 78], [78, cx - 50]] : wide ? G.three ? [[x0 + 70, x1 - 130], [x1 - 130, x0 + 130], [x0 + 130, x1 - 106]] : [[x0 + 130, x1 - 210], [x1 - 210, x0 + 130]] : [[62, 310], [310, 108], [108, 306]];
+    G.len = G.legs.reduce((n, [a, b], i) => n + Math.abs(b - a) + (i ? Math.PI * R + G.v : 0), 0); G.end = G.len / G.tile; G.top = G.y - (G.legs.length - 1) * (R * 2 + G.v);
+    G.seat = [cx, G.top - (wide ? 34 : 44), G.z * .9];
+  }
+  // 沿弯路走 u 格的位置，0 = 桌子跟前
+  function path(u, lane = 0) {
+    let d = Math.max(0, u * G.tile), y = G.y, p = null;
+    for (let i = 0; i < G.legs.length && !p; i++) {
+      const [a, b] = G.legs[i], len = Math.abs(b - a), g = Math.sign(b - a), more = i < G.legs.length - 1;
+      if (d <= len || !more) p = [a + g * Math.min(d, len), y];
+      else { // 拐弯：四分之一圆、一小段直上、再四分之一圆
+        d -= len; const { R, v } = G, h = Math.PI * R / 2;
+        if (d <= h) p = [b + g * Math.sin(d / R) * R, y - R + Math.cos(d / R) * R]; else if (d <= h + v) p = [b + g * R, y - R - (d - h)];
+        else if (d <= h * 2 + v) p = [b + g * Math.sin((d - v) / R) * R, y - R - v + Math.cos((d - v) / R) * R]; else { d -= h * 2 + v; y -= R * 2 + v; }
+      }
+    }
+    if (lane) p[0] = G.w - p[0]; return p;
+  }
+  const tableX = (i, n) => G.cx + (i - (n - 1) / 2) * Math.min(G.tgap, ((G.cw || G.w) - 80 - 84 * G.tz) / Math.max(1, n - 1));
+  const handX = (i, n) => G.cx + (i - (n - 1) / 2) * G.hgap * Math.min(1, 4 / (n - 1 || 1)); // 5 张以内全摊开，再多就叠着放
+
+  function layout() {
+    const old = G.id; measure(); k = Math.min(innerWidth / G.w, innerHeight / G.h); stage.classList.toggle('wide', G.wide); stage.classList.toggle('snug', !!G.snug); stage.classList.toggle('two', isTwo());
+    Object.assign(stage.style, { width: G.w + 'px', height: G.h + 'px', margin: `${-G.h / 2}px 0 0 ${-G.w / 2}px`, transform: `scale(${k})` }); $('road').setAttribute('viewBox', `0 0 ${G.w} ${G.h}`);
+    const v = { edge: G.wide ? (G.w - G.cw) / 2 : 12, table: G.table, tip: G.wide ? 0 : G.table + 116, cloud: G.top - (G.wide ? 150 : 100), nest: G.wide ? 6 : 52, sign: G.top + (G.wide ? 14 : 0), hand: G.hgap * 2.5 }; for (const q in v) stage.style.setProperty('--' + q, v[q] + 'px'); stage.style.setProperty('--side', G.cx - G.hgap * 2.5 - (G.snug ? 24 : (G.w - (G.cw || G.w)) / 2 + 14) + 'px');
+    for (const c of [cv, tv]) { const d = Math.min(2, devicePixelRatio || 1); c.width = innerWidth * d; c.height = innerHeight * d; c.getContext('2d').setTransform(d, 0, 0, d, 0, 0); }
+    return old !== G.id;
+  }
+  const toScreen = (x, y) => [innerWidth / 2 + (x - G.cx) * k, innerHeight / 2 + (y - G.h / 2) * k];
+
+  // ---------- 演员 ----------
+  function actor(cls, html, data) {
+    const el = document.createElement('div'); el.className = 'actor ' + cls; el.innerHTML = `<div class="in">${html}</div>`; actors.append(el);
+    return { el, x: 0, y: 0, z: 1, r: 0, ...data };
+  }
+  const tf = a => `translate(${a.x}px,${a.y}px) scale(${a.z}) rotate(${a.r}deg)`;
+  const edge = (a, x) => a.l0 && !G.wide ? Math.min(x, G.w - 52 * z0()) : x, z0 = () => Math.min(1, G.z); // 竖屏最右边的怪往里收一点，背的牌才不会被切掉
+  const put = (a, x, y, z = 1, r = 0) => { x = edge(a, x); a.el.getAnimations().forEach(n => n.cancel()); Object.assign(a, { x, y, z, r }); a.el.style.transform = tf(a); };
+  function to(a, x, y, z = 1, ms = 200, ease = 'cubic-bezier(.2,1.3,.4,1)', r = 0, mid) { x = edge(a, x);
+    const from = tf(a); Object.assign(a, { x, y, z, r }); const end = tf(a); a.el.style.transform = end;
+    return a.el.animate([{ transform: from }, ...(mid || []), { transform: end }], { duration: opt.motion ? ms / speed : 1, easing: ease });
+  }
+  const wait = ms => new Promise(f => setTimeout(f, ms / speed));
+
+  const face = e => e.king ? Art.king(e.l, e.l0) : Art.enemy(e.l, e.d, e.boss, e.sh, e.bar && e.l0), big = e => e.king ? 1.2 : e.boss ? 1.14 : 1;
+  const foe = (e, more) => actor('enemy' + (e.glow ? ' glow' : ''), face(e), { king: e.king, sh: e.sh, bar: e.bar, l0: e.l0, id: e.id, l: e.l, d: e.d, boss: e.boss, glow: e.glow, ...more });
+  function peek(ms) { // 雾边上能看见的人：站好位置，新看见的从雾里冒出来
+    for (const e of s.R.slice(0, s.see)) if (!vR.some(a => a.id === e.id)) { const a = foe(e, {}); put(a, ...G.from); a.el.style.opacity = 0; vR.push(a); }
+    vR.forEach((a, i) => { const [x, y, z] = G.seat; a.el.style.opacity = 1; a.el.style.zIndex = 39 - i; a.el.classList.toggle('far', i > 0); ms ? to(a, x, y, z, ms) : put(a, x, y, z); });
+  }
+  function fog() { // 雾：看不见的人只写每种颜色剩几个
+    const two = s.L.length > 1, hid = s.R.slice(s.see), n = f => hid.filter(f).length, chip = (k, svg) => k ? `<span>${svg}<b>${k}</b></span>` : '';
+    $('fog').hidden = !two; if (!two) return;
+    $('fog').className = hid.length ? '' : 'clear';
+    $('chips').innerHTML = hid.length ? [...'RBYG'].map(c => chip(n(e => e.l.at(-1) === c), Art.dot(c))).join('') + chip(n(e => e.boss), Art.crown) + chip(n(e => e.glow), Art.dot('*')) : '';
+    $('nest').hidden = s.goal !== 'nest'; if (s.goal === 'nest') $('nest').innerHTML = Art.nest(s.hp, LV(lv).hp);
+    $('sign').hidden = !s.R.length; $('sign').className = '';
+  }
+  function goal() {
+    if (lv === END) { const q = N.rush(s); $('goal').textContent = `还剩 ${E.left(s)} 个${q ? `，${q.n > 1 ? `再打 ${q.n} 次` : '下次'}多走 ${q.steps} 步` : ''}`; return; }
+    const n = E.left(s); $('goal').textContent = s.goal === 'nest' ? `砸老巢，还剩 ${s.hp} 格` : s.goal === 'net' ? `一口气打倒 ${s.glow} 个发光的怪` : s.L.some(q => q.E.some(e => e.king)) ? '一口气破盾' : s.need > s.best ? `一口气倒 ${s.need} 个` : `还剩 ${n} 个`; const go = 1 + Math.min(...s.L.filter(q => q.E.length).map(q => q.dist)); if (!s.max && n && !s.dead) $('goal').textContent += `，还能出手 ${go} 次`; // 没有心的关：走过桌子就输
+  }
+  function hearts(n = s.hearts, risk = 0) { $('hearts').hidden = !s.max; if (s.max > 5) { $('hearts').innerHTML = `${Art.heart(true, risk > 0)}<b>${n - risk}/${s.max}</b>`; return; } $('hearts').innerHTML = Array.from({ length: s.max }, (_, i) => Art.heart(i < n, i < n && i >= n - risk)).join(''); }
+  function pile() { // 牌堆：接下来 4 张一直露着，前 2 张是这次会摸到的
+    const b = $('draw'); b.hidden = !s.deck; if (b.hidden) return; if (s.endless && !E.more(s)) { b.disabled = false; b.innerHTML = `<b>洗一副新牌<small>${s.hearts > 1 ? '掉 1 颗心' : '只剩 1 颗心，洗了就输'}</small></b>`; return; } const room = E.HAND - s.H.length;
+    b.disabled = !E.canDraw(s); 
+    b.innerHTML = `<b>摸 2 张<small>${!E.more(s) ? '摸完了' : room < 1 ? '手牌满了' : `还剩 ${E.more(s)} 张`}</small></b>${E.upcoming(s, E.SHOW).map((c, i) => `<span class="${i < E.DRAW ? 'now' : 'next'}${i < E.DRAW && i >= room ? ' no' : ''}">${Art.card(c)}</span>`).join('')}`;
+  }
+  // 技能：过了第 at 关自动解锁，之后每局都带着，不用装备，每局各用一次（2026-12-30 用户定）
+  const SKILLS = { swap: { at: 20, name: '换手牌', icon: 'swapIcon', text: '手牌全放掉，从牌堆换同样多张。有牌堆的关才能用' }, hammer: { at: 50, name: '锤子', icon: 'hammer', text: '打掉最近的 2 个，牌归你' } };
+  const has = k => !!SKILLS[k] && !!done[SKILLS[k].at - 1];
+  function tools() {
+    const h = $('hammer'), w = $('swap'), q = $('ringBtn'); if (!q.innerHTML) { q.innerHTML = `${Art.ringIcon}<b>克制</b>`; $('undoBtn').innerHTML = `${Art.undoIcon}<b>撤回</b>`; } q.hidden = ![...s.L.flatMap(q => q.E), ...s.R].some(e => e.sh) && $('ring').hidden; h.hidden = !has('hammer');
+    h.innerHTML = `${Art.hammer}<b>锤 2 个</b>`; h.disabled = !E.targets(s).length; w.hidden = !has('swap') || !s.deck; w.innerHTML = `${Art.swapIcon}<b>换手牌</b>`; w.disabled = !s.swap || !E.more(s);
+    const p = $('push'), v = $('heavy'), cool = s.cool || {}, cd = s.cd || {}, tag = (k, name) => `<b>${cd[k] ? `等 ${cd[k]} 次` : name}</b>`; p.hidden = cool.push === undefined; v.hidden = cool.heavy === undefined; if (lv !== END) return;
+    h.hidden = cool.hammer === undefined; w.hidden = cool.swap === undefined; h.innerHTML = Art.hammer + tag('hammer', '铁锤'); w.innerHTML = Art.swapIcon + tag('swap', '换手牌'); p.innerHTML = Art.pushIcon + tag('push', '推怪'); v.innerHTML = Art.heavyIcon + tag('heavy', '重击好了');
+    p.disabled = !!cd.push || !s.L.some(q => q.E.length && q.dist < q.D); v.classList.toggle('on', cd.heavy === 0); v.setAttribute('aria-label', cd.heavy ? `重击还要出手 ${cd.heavy} 次` : '重击好了，下一下打掉两滴血');
+  }
+  function ring(on = $('ring').hidden) { // 克制关系：左边是牌，右边是它克的怪。点任何地方就收起
+    const el = $('ring'); if (on && !el.innerHTML) el.innerHTML = [...'BRGY'].map(c => `<div><span class="c">${Art.card(c)}</span><b>克</b><span class="e">${Art.enemy(c, '', false, true)}</span></div>`).join('');
+    el.hidden = !on; $('ringBtn').setAttribute('aria-expanded', on); $('ringBtn').classList.toggle('on', on);
+  }
+  async function useTool(kind) {
+    if (busy || E.status(s) !== 'playing') return;
+    if (kind === 'hammer' && !aiming) { again(); aiming = true; $('hammer').classList.add('on'); $('front').hidden = true; $('marks').innerHTML = E.targets(s).map(({ lane, id }) => { const a = vL[lane].find(a => a.id === id); return `<i class="num ok" style="left:${a.x}px;top:${a.y - 6 * G.z}px">锤</i>`; }).join(''); return; } // 先标出会打掉谁，再点一次才打
+    const r = kind === 'hammer' ? E.smash(s) : kind === 'push' ? E.push(s) : kind === 'shuffle' ? N.reshuffle(s) : E.swap(s); if (!r) return; again();
+    const me = ++run, old = () => me !== run; busy = true; speed = 1; hist.push({ s, ev: r.events }); s = r.state; if (lv === END) { hist = []; $('table').textContent = ''; } $('front').hidden = true; $('undoBtn').classList.remove('nudge'); tools(); $('draw').disabled = true;
+    for (const ev of r.events) {
+      if (ev.t === 'push') { if (ev === r.events[0]) { Sound.crush(); say(G.cx, G.mid[1], '退后', 40 * Math.max(1, G.z), '#8FD0FF'); if (opt.motion) shake = 8; } march(ev.lane, ev.dist, 320); if (r.events[r.events.indexOf(ev) + 1].t !== 'push') { await wait(340); if (old()) return; } }
+      if (ev.t === 'shuffle') { Sound.crush(); hearts(ev.hearts); say(G.cx, G.table - 18, '掉了一颗心', 32 * Math.max(1, G.z), '#FF9C8E'); await wait(300); if (old()) return; }
+      if (ev.t === 'smash') { const a = vL[ev.lane].find(a => a.id === ev.enemy), { x, y } = a; vL[ev.lane] = vL[ev.lane].filter(q => q !== a); a.el.style.zIndex = 70; a.el.classList.add('out'); to(a, x, y - 40 * G.z, a.z * 1.15, 130); await wait(150); if (old()) return; Sound.crush(); if (opt.motion) shake = 16; burst(x, y, a.l.at(-1), 26, 1.2); a.el.animate([{ scale: '1 1' }, { scale: '1.5 .1', opacity: 0 }], { duration: 170, fill: 'forwards' }); await wait(260); if (old()) return; a.el.remove(); if (ev.drops.length) Sound.drop(); }
+      if (ev.t === 'swap') { vP.forEach(a => to(a, ...G.draw, .3, 200, 'ease-in')); Sound.place(); await wait(220); if (old()) return; Sound.more(); }
+    }
+    busy = false; rebuild(); if (kind !== 'push' && kind !== 'shuffle') vP.forEach((a, q) => a.el.animate([{ translate: '0 60px', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: opt.motion ? 220 : 1, delay: q * 40, fill: 'backwards', easing: 'ease-out' }));
+    if (E.status(s) !== 'playing') { rec.result = E.status(s); saveLog(); setTimeout(() => { if (me === run) E.status(s) === 'won' ? won() : lost(); }, 500); }
+  }
+  function rebuild() { // 完全按状态重画：开局、撤回时用
+    actors.innerHTML = ''; road();
+    vL = s.L.map((q, lane) => q.E.map((e, i) => { const a = foe(e, { u: q.dist + i, lane }); put(a, ...path(a.u, lane), G.z * big(e)); return a; }));
+    vR = []; peek(0);
+    vT = s.T.map(c => actor('card', Art.card(c.c), c));
+    vT.forEach((a, i) => put(a, tableX(i, vT.length), G.ty, G.tz));
+    vP = s.H.map(c => actor('card', Art.card(c.c), c));
+    vP.forEach((a, i) => put(a, handX(i, vP.length), G.hy, G.hz));
+    dress();
+  }
+  function dress() { // 层级、可点、等候和危险标记
+    vL.forEach(q => q.forEach((a, i) => { a.el.style.zIndex = 40 - i; }));
+    vP.forEach((a, i) => { a.el.style.zIndex = 30 + i; a.el.className = 'actor card top' + (a.c === '*' ? ' wild' : ''); a.el.dataset.stack = i; });
+    const near = !s.max ? 0 : s.L.filter(q => q.E.length && !q.dist).length, primed = E.primed(s); // 桌前有几队；接得上的牌会先躁动
+    stage.style.setProperty('--hop', Math.max(.32, .8 - primed.length * .1) + 's');
+    vT.forEach((a, i) => { a.el.style.zIndex = 20 + i; a.el.classList.remove('top', 'under'); delete a.el.dataset.stack; if (s.free) a.el.dataset.take = a.id; a.el.classList.add('wait'); a.el.classList.toggle('doomed', i < near); a.el.classList.toggle('primed', primed.includes(a.id)); a.el.firstChild.style.animationDelay = -i * .17 + 's'; });
+    const at = a => s.T.findIndex(c => c.id === a.id); if (vT.some((a, i) => at(a) !== i)) { vT.sort((a, b) => at(a) - at(b)); slideTable(160); } vT.forEach((a, i) => a.el.classList.toggle('next', i === vT.length - 1)); // 只有最右边那张能冲
+    $('undoBtn').disabled = !hist.length;
+    $('front').innerHTML = vL.map((q, lane) => { if (!q.length) return ''; const f = q[0], [x, y] = path(f.u, lane); return `<i class="${f.u ? '' : 'near'}" style="left:${x}px;top:${y - (f.king ? 82 : f.boss ? 74 : 60) * G.z}px"><svg viewBox="0 0 26 20"><path d="M3 3H23L13 17z"/></svg></i>`; }).join('');
+    $('front').hidden = false; fog(); goal(); hearts(); pile(); tools(); if (lv === END) keep();
+    guide();
+  }
+  // ---------- 引导 ----------
+  let PX = opt.look === 'px';
+  const again = () => { aiming = false; $('hammer').classList.remove('on'); picking = -1; side = undefined; $('marks').innerHTML = ''; $('front').hidden = false; if (s) hearts(); vT.forEach(a => a.el.classList.remove('used')); stage.classList.remove('picking'); vP.forEach(a => a.el.classList.remove('held')); all().forEach(a => a.el.classList.remove('pick')); };
+  const tip = (t, bad) => { $('tip').textContent = t; $('tip').className = bad ? 'bad' : ''; };
+  function guide() { // 除了新手教程的弹窗，别处不说教：没有提示字、没有圈、没有小手。只有打不赢了，撤回按钮会亮
+    if (busy || E.status(s) !== 'playing' || s.deck) return; const x = E.smash(s); $('undoBtn').classList.toggle('nudge', !E.canWin(s) && !(x && E.canWin(x.state)));
+  }
+  const slideTable = ms => { const q = vT.filter(a => !a.air); q.forEach((a, i) => to(a, tableX(i, q.length), G.ty, G.tz, ms)); };
+  const slideHand = ms => vP.forEach((a, i) => to(a, handX(i, vP.length), G.hy, G.hz, ms));
+  function march(lane, dist, ms) { // 沿弯路走，不抄近道
+    vL[lane].forEach((a, i) => {
+      const u = dist + i; if (a.u === u) return; const z = a.z, k = Math.max(3, Math.ceil(Math.abs(u - a.u) * 2)), mid = Array.from({ length: k }, (_, i) => i + 1).map(q => { const [x, y] = path(a.u + (u - a.u) * q / (k + 1), lane); return { transform: tf({ ...a, x, y }) }; });
+      a.u = u; to(a, ...path(u, lane), z, ms, 'ease-in-out', 0, mid);
+    });
+  }
+
+  // 连着进场时，把后面要进场的人提前叫到路口
+  let queue = new Map();
+  function ahead(ids) { for (const id of ids.slice(0, 1)) if (!vR.some(a => a.id === id)) { const e = queue.get(id), a = foe(e, {}); put(a, ...G.from); vR.unshift(a); } vR.forEach((a, i) => { const [x, y, z] = G.seat; a.el.classList.toggle('far', i > 0); to(a, x, y, z, 160); }); }
+
+  // ---------- 特效 ----------
+  const cv = $('fx'), g = cv.getContext('2d'), tv = $('top'), h = tv.getContext('2d');
+  let parts = [], texts = [], heat = 0, sky = 0, spin = 0, flash = 0, shake = 0, tint = [244, 235, 214];
+  const DAY = [[250, 190, 130], [140, 190, 214], [186, 156, 206]], NIGHT = [[96, 44, 60], [34, 62, 112], [58, 40, 96]], sky0 = i => (dark(i) ? NIGHT : DAY)[LV(i).map - 1]; // 每张地图一个背景，首领关变暗
+  const dark = i => LV(i).goal === 'nest' || (LV(i).e + (LV(i).r || '')).includes('#');
+  const INKC = [30, 26, 43], mix = (a, b, q) => a.map((v, i) => Math.round(v + (b[i] - v) * q)), rgb = (c, a = 1) => `rgba(${c},${a})`;
+  const STARS = Array.from({ length: 46 }, (_, i) => [(i * .618) % 1, (i * .367) % .72, 1.2 + (i * 7 % 5) * .5]);
+  let fever = 0; // 5 连以上，整个场子变色
+  function burst(x, y, c, n, pow = 1) { if (!opt.motion) return; const [a, b] = toScreen(x, y); for (let i = 0; i < n && parts.length < 500; i++) { const t = Math.random() * 6.28, v = (80 + Math.random() * 330) * pow * k; parts.push({ x: a, y: b, vx: Math.cos(t) * v, vy: Math.sin(t) * v - 140 * k, r: (3 + Math.random() * 6) * k, a: t, w: Math.random() * 14 - 7, life: 1, d: 1.2 + Math.random(), c: Art.FILL[c] }); } }
+  const say = (x, y, text, size, color = '#fff') => { const [a, b] = toScreen(x, y); texts.push({ x: a, y: b, text, size: size * k, color, life: 1 }); };
+  // 倒塌的魔法塔、月亮和浮石：只用两三种平色，站在路和牌后面，不抢眼
+  function scene(base, W, H, night) {
+    const poly = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => { const p = toScreen(x, y); i ? g.lineTo(...p) : g.moveTo(...p); }); g.fill(); };
+    const wide = G.wide, x0 = (G.w - G.cw) / 2, x1 = G.w - x0, ground = wide ? 560 : G.table + 60, back = rgb(night ? mix(base, [150, 130, 220], .22) : mix(base, INKC, .13)), lit = rgb(night ? mix(base, [150, 130, 220], .36) : mix(base, INKC, .07)), win = rgb(night ? mix([255, 214, 122], base, fever * .5) : mix(base, INKC, .24));
+    const tower = (x, w, top, tilt) => { poly(back, [[x - w, ground], [x - w * .86, top + tilt], [x - w * .5, top - 16], [x - w * .2, top + 22], [x + w * .2, top - 4], [x + w * .5, top + 34 + tilt], [x + w * .86, top + 64], [x + w, ground]]); poly(lit, [[x - w, ground], [x - w * .86, top + tilt], [x - w * .5, top - 16], [x - w * .42, ground]]); for (let i = 0; i < 3; i++) { const X = x + (i % 2 ? w * .34 : -w * .06), Y = top + 92 + i * 84; if (wide && Y < ground - 60) poly(win, [[X - 9, Y + 30], [X - 9, Y + 6], [X, Y - 6], [X + 9, Y + 6], [X + 9, Y + 30]]); } };
+    const [mx, my] = toScreen(wide ? x1 + 92 : 352, wide ? 190 : 118), r = (wide ? 58 : 40) * k; g.fillStyle = rgb(mix(night ? [255, 240, 200] : [255, 252, 240], base, .12)); g.beginPath(); g.arc(mx, my, r, 0, 7); g.fill(); g.fillStyle = rgb(mix(night ? [255, 240, 200] : [255, 252, 240], base, night ? .28 : .12)); g.beginPath(); g.arc(mx + r * .3, my - r * .25, r * .2, 0, 7); g.arc(mx - r * .25, my + r * .35, r * .13, 0, 7); g.fill();
+    if (LV(lv).map === 2) { for (const [x, w, y] of wide ? [[x0 - 90, 60, 330], [x0 - 210, 84, 250], [x0 - 330, 60, 360], [x1 + 110, 74, 280], [x1 + 230, 56, 380], [x1 + 340, 84, 260]] : [[44, 40, 130], [376, 34, 190]]) for (let i = 0; i < 3; i++) { const q = w * (.55 + i * .3), Y = y + i * w * .9; poly(i % 2 ? lit : back, [[x - q, Y + w * 1.3], [x, Y - 10], [x + q, Y + w * 1.3]]); } } // 地图二是松林
+    else if (wide) { tower(x0 - 100, 74, 190, 0); tower(x1 + 110, 66, 350, 20); tower(x0 - 300, 90, 290, 10); tower(x1 + 310, 90, 240, 0); } else tower(70, 60, 110, 0);
+    const t = performance.now() / 1400; for (const [x, y, q] of wide ? [[x0 - 60, 120, 26], [x1 + 190, 300, 20], [x0 - 190, 150, 18], [x1 + 250, 130, 30], [x0 - 330, 200, 28]] : [[230, 88, 18], [392, 210, 14]]) { const d = opt.motion ? Math.sin(t + x) * 5 : 0; poly(lit, [[x - q, y + d], [x + q, y + d], [x + q * .7, y + q * .4 + d], [x - q * .75, y + q * .4 + d]]); poly(back, [[x - q * .75, y + q * .4 + d], [x + q * .7, y + q * .4 + d], [x + q * .1, y + q * 1.2 + d]]); }
+  }
+  let wires = []; // 箭头：只在牌从一条路弹到另一条路时画（2026-12-30 用户定）
+  function wire(dt) {
+    for (const w of wires) {
+      w.t += dt; const q = Math.min(1, w.t / w.d / .6), [x, y] = toScreen(w.x, w.y), [X, Y] = toScreen(w.X, w.Y), cx = (x + X) / 2, cy = Math.min(y, Y) - 60 * k, at = t => { const u = 1 - t; return [u * u * x + 2 * u * t * cx + t * t * X, u * u * y + 2 * u * t * cy + t * t * Y]; };
+      const [ex, ey] = at(q), [bx, by] = at(Math.max(0, q - .06)), a = Math.atan2(ey - by, ex - bx); h.lineCap = 'round'; h.lineJoin = 'round';
+      for (const [lw, col] of [[13, Art.INK], [7, Art.FILL[w.c] || '#FFC22E']]) { h.strokeStyle = h.fillStyle = col; h.lineWidth = lw * k; h.beginPath(); h.moveTo(x, y); for (let i = 1; i <= 20; i++) h.lineTo(...at(i / 20 * q)); h.stroke(); h.save(); h.translate(ex, ey); h.rotate(a); h.lineWidth = (lw - 5) * k; h.beginPath(); h.moveTo(20 * k, 0); h.lineTo(-8 * k, -15 * k); h.lineTo(-8 * k, 15 * k); h.closePath(); h.fill(); h.stroke(); h.restore(); }
+    }
+    wires = wires.filter(w => w.t < w.d);
+  }
+  let prev = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame); const dt = Math.max(0, Math.min(.05, (now - prev) / 1000)); prev = now;
+    sky += ((opt.motion ? heat : 0) - sky) * Math.min(1, dt * 6); tint = tint.map((v, i) => v + (sky0(lv)[i] - v) * Math.min(1, dt * 2));
+    fever += ((opt.motion && heat >= 4 ? 1 : 0) - fever) * Math.min(1, dt * (heat >= 4 ? 14 : 4));
+    const W = innerWidth, H = innerHeight, base = mix(tint, INKC, fever * .85), night = dark(lv), [ox, oy] = toScreen(...G.mid), R = Math.hypot(W, H);
+    if (PX) { Pixel.swirl(LV(lv).map - 1, dark(lv), opt.motion ? now / 1000 : 0, fever, sky); } else {
+    g.fillStyle = rgb(base); g.fillRect(0, 0, W, H); if (opt.motion) spin += dt * (.03 + sky * .1);
+    for (let i = 0; i < 16; i++) { // 平时是淡淡的光，5 连以上变成四色
+      const a = spin + i * Math.PI / 8; g.globalAlpha = fever > .05 ? .1 + fever * .55 : night ? .07 : Math.min(.4, .16 + sky * .06); g.fillStyle = fever > .05 ? Art.FILL['RYBG'[i % 4]] : '#fff'; g.beginPath(); g.moveTo(ox, oy); g.arc(ox, oy, R, a, a + Math.PI / 16); g.fill();
+    }
+    g.globalAlpha = 1;
+    if (night) for (const [x, y, q] of STARS) { g.globalAlpha = .35 + .35 * Math.sin(now / 900 + x * 40); g.fillStyle = '#FFE9B0'; g.fillRect(x * W, y * H, q * k * 1.5, q * k * 1.5); }
+    g.globalAlpha = 1; // 两层小山，给桌子和手牌一个落脚的地方
+    for (const [cx, top, q] of G.wide ? [[G.w * .12, 330, .05], [G.w * .95, 360, .09], [G.cx, 520, .15]] : [[60, G.table + 32, .05], [420, G.table + 62, .09], [210, G.table + 152, .15]]) { const [x, y] = toScreen(cx, top), rx = Math.max(W * (G.wide ? .8 : .62), 330 * k); g.fillStyle = rgb(mix(base, INKC, q)); g.beginPath(); g.ellipse(x, y + 420 * k, rx, 420 * k, 0, 0, 7); g.fill(); g.fillRect(0, y + 420 * k, W, H); }
+    scene(base, W, H, night); }
+    h.clearRect(0, 0, innerWidth, innerHeight);
+    wire(dt);
+    for (const p of parts) { p.life -= dt * p.d; p.vy += 900 * k * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.w * dt; if (p.life <= 0) continue; const r = p.r * Math.min(1, p.life * 2); h.save(); h.translate(p.x, p.y); h.rotate(p.a); h.fillStyle = p.c; h.fillRect(-r, -r, r * 2, r * 2); h.restore(); }
+    parts = parts.filter(p => p.life > 0); h.textAlign = 'center'; h.textBaseline = 'middle'; h.lineJoin = 'round';
+    for (const x of texts) { x.life -= dt * 1.1; if (x.life <= 0) continue; const q = Math.min(1, (1 - x.life) * 8); h.globalAlpha = Math.min(1, x.life * 3); h.font = `${PX ? 400 : 800} ${x.size * (1.4 - .4 * q)}px ${PX ? '"Deng Pixel",' : '"Avenir Next Condensed",'}"PingFang SC",sans-serif`; const y = x.y - (1 - x.life) * 34 * k; h.lineWidth = x.size * .22; h.strokeStyle = Art.INK; h.strokeText(x.text, x.x, y); h.fillStyle = x.color; h.fillText(x.text, x.x, y); }
+    h.globalAlpha = 1; texts = texts.filter(x => x.life > 0);
+    if (flash > .01) { h.fillStyle = `rgba(255,255,255,${flash})`; h.fillRect(0, 0, innerWidth, innerHeight); flash *= Math.exp(-dt * 6); }
+    shake *= Math.exp(-dt * 10); stage.style.translate = shake > .3 ? `${(Math.random() - .5) * shake}px ${(Math.random() - .5) * shake}px` : '';
+  }
+
+  // ---------- 回放一次出牌 ----------
+  // 出牌前先把这一步的结果画出来：谁会倒、按什么顺序、牌去哪、谁会走近。规则保证看得见的信息就能算准
+  function look(i, lane) {
+    again(); Sound.pick(); picking = i; side = E.aim(s, i, lane); stage.classList.add('picking'); vP[i].el.classList.add('held'); $('front').hidden = true;
+    const r = E.play(s, i, side), z = G.z, ev = r.events, down = ev.filter(e => e.t === 'down'), up = new Set(ev.filter(e => e.t === 'rise').map(e => e.enemy)), can = E.choices(s, i), out = [];
+    const mark = (a, cls, html, dy) => out.push(`<i class="${cls}" style="left:${cls.startsWith('say') ? Math.max(72, Math.min(G.w - 72, a.x)) : a.x}px;top:${a.y + dy * z}px">${html}</i>`);
+    const low = a => !down.some(e => e.enemy === a.id) ? 52 : -84; // 字放脚下，别盖住后面的怪；自己也会倒的才放头顶
+    for (const e of down) { const a = vL[e.lane].find(a => a.id === e.enemy); mark(a, 'num' + (up.has(e.enemy) ? ' bad' : a.glow ? ' ok' : ''), e.n + (a.glow ? up.has(e.enemy) ? '✗' : '✓' : ''), 40); }
+    for (const e of ev) { const a = vL[e.lane]?.[0]; if (!a) continue; if (e.t === 'crush') mark(a, 'say bad', '撞桌，掉心', low(a)); if (e.t === 'reach') mark(a, 'say bad', '走过桌子', low(a)); }
+    if (can.length > 1) { vL[side][0].el.classList.add('pick'); const o = 1 - side, n = E.play(s, i, o).events.filter(e => e.t === 'down').length; mark(vL[o][0], 'say alt', `换这边，倒 ${n} 个`, low(vL[o][0])); }
+    const hit = ev.filter(e => e.t === 'hit'), at = (l, id) => vL[l].find(a => a.id === id); // 会跳到另一条路的，先把箭头画出来：从掉这张牌的怪（或桌上那张牌）指向要打的怪
+    const hops = hit.map((e, q) => { if (!q || hit[q - 1].lane === e.lane) return ''; const d = down.find(w => w.drops.some(c => c.id === e.card.id)), a = d ? at(d.lane, d.enemy) : vT.find(a => a.id === e.card.id), b = at(e.lane, e.enemy); if (!a || !b) return ''; const cx = (a.x + b.x) / 2, cy = Math.min(a.y, b.y) - 70, t = Math.atan2(b.y - cy, b.x - cx), X = b.x - Math.cos(t) * 40 * z, Y = b.y - Math.sin(t) * 40 * z, p = `M${a.x} ${a.y}Q${cx} ${cy} ${X} ${Y}`, h = `translate(${X} ${Y}) rotate(${t * 180 / Math.PI})`, f = Art.FILL[e.card.c] || '#FFC22E'; return `<path d="${p}" fill="none" stroke="${Art.INK}" stroke-width="13"/><path d="M20 0L-10-17V17z" transform="${h}" fill="${Art.INK}" stroke="${Art.INK}" stroke-width="8"/><path d="${p}" fill="none" stroke="${f}" stroke-width="7"/><path d="M20 0L-10-17V17z" transform="${h}" fill="${f}"/>`; }).join('');
+    if (hops) out.unshift(`<svg class="hops" width="1" height="1">${hops}</svg>`);
+    $('marks').innerHTML = out.join(''); hearts(s.hearts, s.hearts - r.state.hearts);
+    const mine = new Set(r.state.T.map(c => c.id)), was = new Set([...s.H, ...s.T].map(c => c.id)), dots = q => q.map(c => Art.dot(c.c)).join('');
+    vT.forEach(a => a.el.classList.toggle('used', !mine.has(a.id)));
+    const got = r.state.H.filter(c => !was.has(c.id)), wait = r.state.T.filter(c => !was.has(c.id)), lostCard = ev.filter(e => e.t === 'crush' && e.card).map(e => e.card);
+    const say = [down.length ? `倒 ${down.length} 个` : r.state.T.some(c => c.id === s.H[i].id) ? '去桌上等' : ev.some(e => e.broke) ? ev.some(e => e.t === 'hit' && e.broke && all().some(a => a.id === e.enemy && a.bar)) ? '掉血' : '破盾' : '', got.length ? '进手牌' + dots(got) : '', wait.length ? '桌上多' + dots(wait) : '', lostCard.length ? '踩掉' + dots(lostCard) : '', E.status(r.state) === 'won' ? '<b>过关</b>' : E.status(r.state) === 'lost' ? '<b>输了</b>' : ''].filter(Boolean);
+    $('tip').innerHTML = `<span>${say.join('，')}</span><small>再点一次打出去${can.length > 1 ? '，点另一边换路' : ''}</small>`; $('tip').className = 'look' + (r.state.hearts < s.hearts ? ' bad' : ''); Sound.ready(2);
+  }
+  async function playCard(i, lane) {
+    if (busy) { pending = i; speed = 3.5; return; } // 动画中也能点：记住这一下，并加速播完
+    if (i !== 'D' && !s.H[i]) return;
+    if (i === 'D' && s.endless && !E.more(s)) { useTool('shuffle'); return; }
+    if (TWO() && i !== 'D') { if (picking !== i) { look(i, lane); return; } if (lane !== undefined && lane !== side) { look(i, lane); return; } lane = side; }
+    const r = E.play(s, i, lane); if (!r) return; again();
+    const me = ++run, old = () => me !== run; busy = true; speed = 1; queue = new Map(s.R.map(e => [e.id, e])); hist.push({ s, ev: r.events, lane }); s = r.state; rec.plays++; if (lv === END) { $('table').textContent = ''; if (r.events.some(e => e.t === 'hit')) hist = []; } // 无尽模式打中了就不能撤回
+    tip(''); $('undoBtn').classList.remove('nudge'); $('front').hidden = true; $('draw').disabled = true;
+    let n = 0; const drops = new Set(r.events.flatMap(e => e.drops || []).map(c => c.id));
+    for (const ev of r.events) {
+      if (old()) return;
+      if (ev.t === 'draw') {
+        for (const c of ev.cards) { const a = actor('card gain', Art.card(c.c), c); put(a, ...G.draw, .3); a.el.style.zIndex = 80; vP.push(a); Sound.place(); slideHand(opt.motion ? 260 : 1); await wait(130); if (old()) return; }
+        vP.forEach((b, q) => { b.el.dataset.stack = q; }); await wait(160);
+      } else if (ev.t === 'play') {
+        const a = vP.splice(i, 1)[0]; vT.push(a); a.el.className = 'actor card'; a.el.style.zIndex = 50; delete a.el.dataset.stack; Sound.slap();
+        slideTable(190); slideHand(200); vP.forEach((b, q) => { b.el.dataset.stack = q; }); await wait(190);
+      } else if (ev.t === 'hit') {
+        const j = vT.findIndex(a => a.id === ev.card.id), a = vT.splice(j, 1)[0], e = vL[ev.lane][0], last1 = !ev.broke && r.events.slice(r.events.indexOf(ev)).find(q => q.t === 'down').last, more = drops.has(ev.card.id), last = r.events.slice(0, r.events.indexOf(ev)).findLast(q => q.t === 'hit');
+        a.el.className = 'actor card dash'; a.el.style.zIndex = 60; n++;
+        if (last && last.lane !== ev.lane) { wires.push({ x: a.x, y: a.y, X: e.x, Y: e.y, c: ev.card.c, t: 0, d: .42 / speed }); await wait(230); if (old()) return; }
+        if (ev.waited) { if (more) { Sound.more(); say(a.x, a.y - 66 * G.tz, '接着冲！', 26, '#7CF0C8'); } else { Sound.ready(n); say(a.x, a.y - 66 * G.tz, '!', 34, '#FFC22E'); } to(a, a.x, a.y - (more ? 6 : 16), G.tz * 1.2, 90); await wait(last1 ? 130 : 90); if (old()) return; }
+        if (last1) { Sound.duck(true); speed = Math.min(speed, 1); to(a, a.x, a.y - 34, G.tz * 1.4, 260); await wait(330); if (old()) return; } // 最后一击前先安静
+        const ms = last1 ? 230 : Math.max(85, 165 - n * 12), x = e.x, y = e.y; to(a, x, y, .78 * G.z, ms, 'cubic-bezier(.5,0,1,.6)', 300); await wait(ms); if (old()) return;
+        const blood = e.bar; a.el.remove(); e.l = e.l.slice(ev.dmg || 1); if (ev.dmg > 1) { say(x, y - 70 * G.z, '重击', 34 * Math.max(1, G.z), '#FFC22E'); burst(x, y, 'Y', 20, 1.2); }
+        if (ev.broke) {
+          Sound.shield(); burst(x - 14, y + 8, ev.card.c, 12); say(x, y - 50 * G.z, blood ? '掉血' : '破盾', 24 * G.z); e.el.firstChild.innerHTML = face(e);
+          e.el.animate([{ filter: 'brightness(3)' }, { filter: 'none' }], 180 / speed); e.el.animate([{ translate: '12px 0' }, { translate: '0 0' }], { duration: 200 / speed, easing: 'ease-out' }); slideTable(140); await wait(150);
+        }
+      } else if (ev.t === 'down') {
+        const e = vL[ev.lane].shift(), x = e.x, y = e.y, c = r.events.filter(q => q.t === 'hit' && q.enemy === e.id).at(-1).card.c;
+        heat = Math.min(4, ev.n - 1); Sound.set({ heat }); Sound.hit(ev.n); if (navigator.vibrate && opt.motion) navigator.vibrate(ev.last ? 60 : 15);
+        const lvl = ev.last ? 3 : ev.n >= 5 ? 2 : ev.n >= 3 ? 1 : 0; // 四档：平常、3 连、5 连、清场
+        burst(x, y, c, [9, 22, 34, 70][lvl], [.8, 1.1, 1.35, 1.9][lvl]); if (opt.motion) shake = [3, 9, 15, 26][lvl];
+        if (ev.n === 3 || ev.n === 5) { Sound.tier(ev.n === 5); if (ev.n === 5) { if (opt.motion) flash = .45; for (const q of 'RBYG') burst(...G.mid, q, 12, 1.5); } }
+        if (ev.n > 1) { if (ev.n >= 5) { texts = texts.filter(q => !q.big); say(G.mid[0], G.mid[1] - 20, ev.n + ' 连倒', (58 + ev.n * 3) * (G.wide ? 1.7 : 1), '#FFC22E'); texts.at(-1).big = true; } else say(x, y - 44 * G.z, ev.n + ' 连倒', (22 + ev.n * 5) * Math.max(1, G.z), ev.n > 2 ? '#FFC22E' : '#fff'); }
+        if (ev.last) { Sound.duck(false); Sound.boom(); if (opt.motion) flash = .7; for (const q of 'RBYG') burst(...G.mid, q, 34, 2); }
+        e.el.style.zIndex = 70; e.el.classList.add('out'); to(e, x + (x > G.cx ? -1 : 1) * (120 + Math.random() * 120) * G.z, -160, G.z * .8, 620, 'cubic-bezier(.2,.7,.6,1)', 700).onfinish = () => e.el.remove();
+        const nx = r.events[r.events.indexOf(ev) + 1]; let got = 0;
+        for (const d of ev.drops) { // 进手牌：飞到下面，亮一下。直接冲：停在半空，马上扑向下一个
+          const a = actor('card', Art.card(d.c), d); put(a, x + 18 * G.z, y - 20 * G.z, .3 * G.z); a.el.style.zIndex = 80;
+          if (d.to === 'hand') { got++; a.el.classList.add('gain'); vP.push(a); say(handX(vP.length - 1, vP.length), G.hy - 56 * G.hz, '到手', 24 * Math.max(1, G.hz)); }
+          else if (d.gift) { a.air = true; a.el.classList.add('fly'); vT.push(a); Sound.tier(true); say(G.cx, G.table + 66, '万能牌加入！', 30 * Math.max(1, G.z), '#FFC22E'); to(a, G.cx, G.mid[1] + 100 * G.z, G.tz, 200); }
+          else { a.air = true; a.el.classList.add('fly'); vT.push(a); to(a, x + (ev.drops.indexOf(d) ? 26 : 0) * G.z, y - 34 * G.z, .8 * G.z, 150); }
+        }
+        if (got) { Sound.drop(); slideHand(opt.motion ? 340 : 1); vP.forEach((b, q) => { b.el.dataset.stack = q; }); }
+        slideTable(200); march(ev.lane, ev.dist, 200); await wait(ev.last ? 60 : got ? 300 : ev.drops.length ? 190 : Math.max(90, 150 - ev.n * 8));
+      } else if (ev.t === 'catch') { // 掉的牌接不上：飞进手牌
+        const a = vT.splice(vT.findIndex(a => a.id === ev.card.id), 1)[0]; a.air = false; a.el.classList.remove('fly'); a.el.classList.add('gain'); vP.push(a); Sound.drop(); slideHand(opt.motion ? 300 : 1);
+        say(handX(vP.length - 1, vP.length), G.hy - 56 * G.hz, '到手', 24 * Math.max(1, G.hz)); vP.forEach((b, q) => { b.el.dataset.stack = q; }); await wait(200);
+      } else if (ev.t === 'heal') { // 首领的盾没一口气打完，全长回来
+        const e = vL[ev.lane][0]; e.l = e.l0; await wait(160); if (old()) return; e.el.firstChild.innerHTML = face(e); Sound.shield(); say(e.x, e.y - 90 * G.z, '盾长回来了', 26 * Math.max(1, G.z), '#FFE27A'); e.el.animate([{ filter: 'brightness(2.5)' }, { filter: 'none' }], 300); await wait(340);
+      } else if (ev.t === 'rise') { // 发光的怪没一起倒：站起来，排到队尾
+        const e = foe(s.L[ev.lane].E.find(e => e.id === ev.enemy), { lane: ev.lane, u: ev.dist + ev.at }), [x, y] = path(e.u, ev.lane), z = G.z; vL[ev.lane].push(e); put(e, x, y + 24, .2); e.el.style.zIndex = 40 - ev.at; to(e, x, y, z, 320); vL[ev.lane].forEach((a, q) => { a.u = ev.dist + q; });
+        Sound.shield(); say(x, y - 54 * G.z, '又站起来了', 24 * G.z, '#FFE27A'); await wait(260);
+      } else if (ev.t === 'enter') { // 从路口走进空出来的那条路
+        const a = vR.shift(); a.u = G.end; a.lane = ev.lane; a.el.classList.remove('far'); const u = ev.dist + ev.at; vL[ev.lane].push(a); a.el.style.zIndex = 40 - ev.at;
+        $('sign').className = ev.lane ? 'right' : 'left'; Sound.step(); a.z = G.z * big(a); march(ev.lane, ev.dist, 380);
+        ahead(r.events.slice(r.events.indexOf(ev) + 1).filter(q => q.t === 'enter').map(q => q.enemy));
+        await wait(n >= 3 ? 150 : 230);
+      } else if (ev.t === 'nest') {
+        const [x, y] = [G.cx, G.wide ? 66 : 96]; Sound.crush(); Sound.tier(ev.dmg >= 5); if (opt.motion) shake = 8 + ev.dmg * 2; burst(x, y, 'Y', 12 + ev.dmg * 5, 1.2); say(x, y - 6, '-' + ev.dmg, (40 + ev.dmg * 3) * Math.max(1, G.z), '#FFC22E');
+        $('nest').innerHTML = Art.nest(ev.hp, LV(lv).hp); $('nest').firstElementChild.animate([{ transform: 'translate(-8px,4px) scale(1.08,.9)' }, { transform: 'translate(6px,0)' }, { transform: 'none' }], 320); await wait(300);
+      } else if (ev.t === 'fog') { say(G.cx, 150, '雾退了一格', 22, '#7CF0C8'); Sound.more(); peek(260); fog(); await wait(220);
+      } else if (ev.t === 'step') { march(ev.lane, ev.dist, 260); const nx = r.events[r.events.indexOf(ev) + 1]; if (nx.t !== 'step') { Sound.step(); await wait(210); } }
+      else if (ev.t === 'rush') { say(G.cx, G.mid[1], '再走一步', 34 * Math.max(1, G.z), '#FF9C8E'); await wait(170); }
+      else if (ev.t === 'crush' && ev.hearts !== undefined) { // 撞桌：掉一颗心，踩掉最前面的牌，整队退回起点
+        const e = vL[ev.lane][0], a = ev.card && vT.shift(), x = e.x, y = e.y, bx = a ? a.x : x, by = a ? a.y : G.ty; to(e, bx, by - 18, e.z, 190, 'cubic-bezier(.4,0,.9,.5)', 0, [{ transform: tf({ ...e, x, y: y - 46 }), offset: .45 }]); await wait(190); if (old()) return;
+        Sound.crush(); burst(bx, by, 'R', 24, 1); if (opt.motion) shake = 18; say(G.cx, G.table - 18, '掉了一颗心', 32 * Math.max(1, G.z), '#FF9C8E'); hearts(ev.hearts); $('hearts').animate([{ transform: 'scale(1.4)' }, { transform: 'none' }], 300); $('table').animate([{ transform: 'translateY(8px)' }, { transform: 'none' }], 220);
+        if (a) a.el.animate([{ scale: '1' }, { scale: '1.3 .05', opacity: 0 }], { duration: 260 / speed, fill: 'forwards' }).onfinish = () => a.el.remove();
+        await wait(240); if (old()) return; slideTable(200); vL[ev.lane].forEach((a, q) => { a.u = q; }); put(e, x, y, e.z); march(ev.lane, ev.dist, 420); await wait(420);
+      } else if (ev.t === 'reach') { // 走过桌子，输了
+        const e = vL[ev.lane][0], x = e.x, y = e.y; to(e, x, G.ty - 14, e.z * 1.15, 240, 'cubic-bezier(.4,0,.9,.5)', 0, [{ transform: tf({ ...e, x, y: y - 50 }), offset: .45 }]); await wait(240); if (old()) return; Sound.crush(); burst(x, G.ty, 'R', 26, 1.1); if (opt.motion) shake = 20; $('table').animate([{ transform: 'translateY(10px)' }, { transform: 'none' }], 240); await wait(200);
+      }
+    }
+    if (old()) return; busy = false; heat = 0; Sound.set({ heat: 0 }); speed = 1; peek(200); dress();
+    const st = over();
+    if (st !== 'playing') { pending = -1; rec.result = st; rec.best = s.best; saveLog(); setTimeout(() => { if (me === run) st === 'won' ? won() : lost(); }, st === 'won' ? 950 : 350); return; }
+    if (pending >= 0) { const q = pending; pending = -1; playCard(q); }
+  }
+
+  // 新手教程：普通版第 1–5 关，第一次点进去各弹一张会动的图，看过就不再出现（2026-12-30 用户定）
+  // 时间是一圈里的比例。foes：[怪, 背的牌, 第几格, 什么时候倒, 什么时候出现]；cards：[牌, 倒数第一站就是打到怪, [时间, x, y]…]，牌在第一站出现、最后一站消失
+  const LESSON = [
+    { h: 136, title: '同色的牌打同色的怪', text: ['出一张和怪颜色一样的牌，就能打倒他。', '从最前面那个开始打。'], foes: [['R', '', 0, .24], ['B', '', 1, .54]], cards: [['R', [0, 98, 88], [.14, 98, 88], [.24, 22, 18]], ['B', [0, 142, 88], [.44, 142, 88], [.54, 94, 18]]] },
+    { h: 136, title: '怪会掉牌', text: ['有的怪背着牌。打倒他，牌就掉下来。', '下一个怪颜色不一样，牌就进你手里，留着打后面的。'], foes: [['R', 'Y', 0, .2], ['B', '', 1, .5], ['Y', '', 2, .8]], cards: [['R', [0, 54, 88], [.1, 54, 88], [.2, 22, 18]], ['B', [0, 98, 88], [.4, 98, 88], [.5, 94, 18]], ['Y', [.22, 44, 8], [.27, 44, 8], [.37, 142, 88], [.7, 142, 88], [.8, 166, 18]]] },
+    { h: 196, title: '掉的牌会接着打', text: ['先把蓝牌放上桌，再出红牌。', '掉的牌和下一个怪颜色一样，就直接冲上去。这关要一口气倒 3 个。'], foes: [['R', '', 0, .34], ['B', 'Y', 1, .46], ['Y', '', 2, .62]], cards: [['B', [0, 142, 146], [.08, 142, 146], [.16, 120, 88], [.38, 120, 88], [.46, 94, 18]], ['R', [0, 98, 146], [.24, 98, 146], [.34, 22, 18]], ['Y', [.48, 116, 8], [.54, 116, 8], [.62, 166, 18]]] },
+    { h: 136, title: '带盾的怪要打两下', text: ['先出盾那个颜色的牌，把盾打掉。再出怪自己颜色的牌，打倒他。', '先放牌，再一口气打完，也可以。'], foes: [['BY', 'R', 1, .26], ['Y', 'R', 1, .58, .26]], cards: [['B', [0, 98, 88], [.16, 98, 88], [.26, 94, 18]], ['Y', [0, 142, 88], [.48, 142, 88], [.58, 94, 18]]] },
+    { h: 152, title: '倒 5 个，送万能牌', text: ['一口气倒 5 个，马上送你一张万能牌，什么怪都能打。', '没有牌接得上的时候，它就自己冲上去。这关没有它过不了。'], foes: [['R', '', 0.0, 0.17], ['B', '', 0.58, 0.25], ['Y', '', 1.16, 0.33], ['G', '', 1.74, 0.41], ['R', '', 2.32, 0.49], ['B', '', 2.9, 0.8]], cards: [['R', [0, 68, 88], [0.42, 68, 88], [0.49, 189, 18]], ['G', [0, 94, 88], [0.34, 94, 88], [0.41, 147, 18]], ['Y', [0, 120, 88], [0.26, 120, 88], [0.33, 106, 18]], ['B', [0, 146, 88], [0.18, 146, 88], [0.25, 64, 18]], ['R', [0, 172, 88], [0.1, 172, 88], [0.17, 22, 18]], ['*', [.5, 189, 18], [.58, 120, 88], [.7, 120, 88], [.8, 231, 18]]] },
+  ];
+  function lesson() {
+    const q = LESSON[lv]; if (!q || load('seenLesson', {})[lv]) return; const shown = opt.motion;
+    show(`<div class="panel teach"><div class="demo" style="height:${q.h}px" aria-hidden="true"><i class="way"></i>${q.h > 150 ? '<i class="desk"></i>' : ''}${q.foes.map(([l, d, at]) => `<div class="f" style="left:${10 + at * 72}px">${Art.enemy(l, d, l.length > 1 || lv === 3)}</div>`).join('')}${q.cards.map(([c, [, x, y]]) => `<div class="c" style="left:${x}px;top:${y}px">${Art.card(c)}</div>`).join('')}</div>
+      <div class="words"><h2>${q.title}</h2>${q.text.map(t => `<p>${t}</p>`).join('')}<div class="btns"><button class="go" data-do="seen">知道了</button></div></div></div>`);
+    const el = $('overlay').querySelector('.demo'), run = (a, k) => a.animate(k, { duration: 5500, iterations: Infinity }), fade = (from, to, last) => [...(from ? [{ offset: 0, opacity: 0 }, { offset: from - .001, opacity: 0 }] : [{ offset: 0, opacity: 1 }]), { offset: from || .001, opacity: 1 }, { offset: to, opacity: 1 }, { offset: to + .03, opacity: last }, { offset: .97, opacity: last }, { offset: 1, opacity: from ? 0 : 1 }];
+    el.querySelectorAll('.f').forEach((a, i) => { const [l, , , die, from] = q.foes[i]; if (shown) run(a, fade(from, die, l.length > 1 ? 0 : .22)); else if (from) a.hidden = true; }); // 关掉动画：停在开头，怪和牌都看得见
+    el.querySelectorAll('.c').forEach((a, i) => { const p = q.cards[i].slice(1), [t0, x, y] = p[0]; if (!shown) { a.hidden = !!t0; return; } run(a, fade(t0, p.at(-1)[0], 0)); run(a, [...(t0 ? [{ offset: 0, transform: 'none' }] : []), ...p.map(([t, X, Y]) => ({ offset: t, transform: `translate(${X - x}px,${Y - y}px)`, easing: 'ease-in-out' })), { offset: .97, transform: `translate(${p.at(-1)[1] - x}px,${p.at(-1)[2] - y}px)`, easing: 'step-end' }, { offset: 1, transform: 'none' }]); });
+  }
+  // 第一次进两条路的关，先演一遍牌怎么传到另一条路，看过就不再出现（2026-12-30 用户要求；别处仍然不放提示字）
+  // 演的是真规则：黄牌打倒 1，桌上的红牌打倒 2，2 背的绿牌传到右边打倒 3。engine.test.cjs 会核对
+  function teach() {
+    if (!TWO()) { lesson(); return; } if (load('seenPass', false)) return;
+    const foe = (n, l, d) => `<div class="f f${n}">${Art.enemy(l, d)}</div><b class="n n${n}">${n}</b>`, card = c => `<div class="c c${c}">${Art.card(c)}</div>`, arc = 'M66 34Q138 -22 199 52';
+    show(`<div class="panel teach"><div class="pass${opt.motion ? '' : ' still'}" role="img" aria-label="左边第 2 个怪倒下，背的绿牌传到右边，打倒右边的绿怪"><i class="way"></i><i class="way right"></i>${foe(2, 'R', 'G')}${foe(1, 'Y', '')}${foe(3, 'G', '')}
+      <svg class="arc" viewBox="0 0 280 176" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${arc}" stroke="${Art.INK}" stroke-width="12"/><path d="M206 62L186 52 205 38z" fill="${Art.INK}" stroke="${Art.INK}" stroke-width="9"/><path d="${arc}" stroke="${Art.FILL.G}" stroke-width="6"/><path d="M206 62L186 52 205 38z" fill="${Art.FILL.G}"/></svg>${card('R')}${card('Y')}${card('G')}</div>
+      <div class="words"><h2>牌会传到另一条路</h2><p>先打你选的路。这条路接不上了，牌就传到另一条路，接着打。</p><p>两条路都接不上，牌就进手牌。</p><div class="btns"><button class="go" data-do="seen">知道了</button></div></div></div>`);
+  }
+
+  // ---------- 流程 ----------
+  const over = () => { const st = E.status(s); return st === 'playing' && LV(lv).fast && !E.canWin(s) ? 'lost' : st; }; // 教学关走错了就停，不让人白点
+  const open = i => !!done[i] || (i >= HARD ? !!done[i - HARD] : !i || !!done[Math.min(i, 5) - 1]); // 前 5 关要一关一关过，过完第 5 关后面随便选。困难版要先过同一关的普通版
+  const show = (html, cls = '') => { $('overlay').className = cls; $('overlay').innerHTML = html; $('overlay').querySelector('.go')?.focus({ preventScroll: true }); };
+  const saveLog = () => save('log', log.slice(-300));
+  function begin(i, how, q) {
+    if (q) ew = q.level; lv = i; run++; busy = false; pending = -1; speed = 1; heat = 0; hist = []; picking = -1; side = undefined; $('marks').innerHTML = ''; stage.classList.remove('picking'); layout();
+    if (q) s = q.state; else { s = E.start(LV(i)); s.free = lv < HARD; s.hammer = +has('hammer'); s.swap = +(has('swap') && !!s.deck); } stage.classList.toggle('endless', !!q); $('table').textContent = q ? news(eg.wave) : ''; // 预备队和牌堆都固定，重来还是同一套
+    rec = { at: new Date().toISOString(), level: (q ? '无尽' : LV(i).map) + '-' + LV(i).no, how, plays: 0, undos: 0, result: 'left' }; log.push(rec); saveLog();
+    show(''); stage.classList.remove('off'); $('lvName').textContent = q ? `无尽 第 ${eg.wave} 波` : `${NAME[LV(i).map]} · ${i % HARD + 1}${i >= HARD ? ' 困难' : ''}`; stage.classList.toggle('hard', !q && i >= HARD); tip(''); $('undoBtn').classList.remove('nudge'); stage.classList.toggle('night', dark(i));
+    ring(false); parts = []; texts = []; wires = []; rebuild(); Sound.init(); Sound.duck(false); Sound.set({ heat: 0 }); Sound.start();
+    if (opt.motion) { all().forEach((a, q) => a.el.animate([{ opacity: 0, translate: '0 -30px' }, { opacity: 1, translate: '0 0' }], { duration: 260, delay: q * 35, fill: 'backwards', easing: 'ease-out' })); vP.forEach((a, q) => a.el.animate([{ translate: '0 200px' }, { translate: '0 0' }], { duration: 300, delay: 120 + q * 25, fill: 'backwards', easing: 'cubic-bezier(.2,1.3,.4,1)' })); }
+    teach();
+  }
+  function road() {
+    const night = dark(lv), top = `rgb(${mix(sky0(lv), [255, 250, 240], night ? .72 : .5)})`, side = `rgb(${mix(sky0(lv), INKC, night ? .55 : .32)})`, w = (G.wide ? 64 : 72) * G.z;
+    const doors = s.L.length < 2 ? '' : s.L.map((_, lane) => { const [x, y] = path(G.end, lane), w = 92 * G.z; return `<svg x="${x - w / 2}" y="${y - w * .62}" width="${w}" height="${w}" viewBox="0 0 84 84">${Art.gate}</svg>`; }).join('');
+    const html = s.L.map((q, lane) => {
+      const pts = [], end = G.end; for (let u = -.12; u <= end; u += .12) pts.push(path(Math.max(0, u), lane).map(v => v.toFixed(1)).join(' '));
+      const line = (c, dy, ww) => `<path d="M${pts.join('L')}" fill="none" stroke="${c}" stroke-width="${ww}" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 ${22 * G.z + dy})"/>`;
+      return [line(side, 8 * G.z, w), line(top, 0, w) + Array.from({ length: q.D + 1 }, (_, u) => { const [x, y] = path(u, lane), z = G.z; return `<ellipse cx="${x}" cy="${y + 33 * z}" rx="${22 * z}" ry="${8 * z}" fill="${u ? side : '#F2503B'}" fill-opacity="${u ? .38 : 1}"/>`; }).join('')];
+    }).reduce((o, [a, b]) => [o[0] + a, o[1] + b], ['', '']).join('') + doors; // 先画所有路的侧面，再画路面
+    $('road').innerHTML = html; if (PX) Pixel.road($('roadpx'), html, G.w, G.h);
+  }
+  function undo() {
+    if (!hist.length) return; again(); s = hist.pop().s; run++; busy = false; pending = -1; speed = 1; heat = 0; rec.undos++; rec.result = 'left'; saveLog();
+    show(''); tip(''); $('undoBtn').classList.remove('nudge'); Sound.undo(); Sound.duck(false); rebuild();
+  }
+  function takeBack(id) { // 点桌上的牌，拿回手里
+    if (busy) return; const r = E.take(s, id); if (!r) return; again(); hist.push({ s, ev: [{ t: 'take' }] }); s = r; Sound.pick(); tip('');
+    const a = vT.splice(vT.findIndex(a => a.id === id), 1)[0]; a.el.className = 'actor card top'; delete a.el.dataset.take; vP.push(a); slideHand(opt.motion ? 200 : 1); slideTable(200); dress();
+  }
+  const NAME = ['', '地图一', '地图二', '地图三'], AIM = () => LV(lv).star; // 第三颗星要几连
+  const STAR = on => `<svg viewBox="-13 -13 26 26" stroke="${Art.INK}" stroke-width="2.4" stroke-linejoin="round"><path d="M0-11L3.300-3.800 11-3 5.200 2.200 7 10 0 6-7 10-5.200 2.200-11-3-3.300-3.800z" fill="${on ? Art.FILL.Y : '#E9DFC9'}"/></svg>`;
+  // ---------- 无尽模式 ----------
+  // 存三样：endless 正在打的这一局（每一步都存，刷新接着打），points 检查点，endBest 最好成绩
+  const keep = () => save('endless', { g: eg, level: ew, s }), points = () => load('points', {}), best = () => load('endBest', { w: 0, from: 1 });
+  const build = g => { const q = Object.keys(N.UPS).filter(k => g.up[k]); return q.length ? `<div class="build">${q.map(k => `<span>${Art[N.UPS[k].icon]}<b>${N.full(g, k) ? '满级' : g.up[k] + ' 级'}</b></span>`).join('')}</div>` : ''; };
+  // 桌上还没放牌时写一句预告：这一波有什么新的，下一波会来什么
+  function news(w) {
+    const rate = w => { const p = N.pace(w); return !p ? '' : p < 12 ? `每打 ${12 / p} 次，怪多走一步` : `每打一次，怪多走 ${p % 12 ? `${Math.floor(p / 12)} 到 ${Math.ceil(p / 12)}` : p / 12} 步`; }, boss = w => w % N.POINT === 0;
+    if (boss(w)) return '首领在最后，盾要一口气打完'; if (w === N.FIRST.elite) return '精英怪来了，血条从左往右打。怪也变快了'; if (w === N.FIRST.blood) return '血条怪来了，有几格就打几次。怪也变快了'; if (rate(w) !== rate(w - 1)) return `变快了：${rate(w)}`; if (w === N.FIRST.foil) return '克制怪来了，点“克制”看用哪张牌'; if (w === N.FIRST.thick) return '厚血条精英在最后，三种颜色各打两次';
+    if (boss(w + 1)) return '下一波有首领，留几张好牌'; if (rate(w + 1) !== rate(w)) return '下一波怪会变快'; return '';
+  }
+  async function wave(g, how, old) { // old 是存着的那一局，接着打
+    const q = old ? { level: old.level, state: old.s } : N.wave(g), me = ++run; busy = true; if (PX) await Pixel.foes([q.level]); if (me !== run) return; eg = g; begin(END, how, q); const st = E.status(s); if (st !== 'playing') { st === 'won' ? won() : lost(); return; } if (!old) say(G.cx, G.mid[1], `第 ${g.wave} 波`, 46 * Math.max(1, G.z), '#FFC22E');
+  }
+  const card3 = (g, k) => `<button data-do="pick" data-k="${k}">${Art[N.UPS[k].icon]}<span><b>${N.UPS[k].name}${N.COOL[k] ? ` ${(g.up[k] || 0) + 1} 级` : ''}</b>${N.tell(g, k)}</span></button>`;
+  let after = null; // 一波打完、下一波还没开始时的这一局
+  function cleared() {
+    const w = eg.wave, b = best(); if (w > b.w) save('endBest', { w, from: eg.from }); after = N.next(eg, s);
+    if (w % N.PICK) { point(); return; }
+    const { g, out } = N.offer(after, w); after = g; Sound.tier(true); show(`<div class="panel up"><h2>第 ${w} 波过了，选一个</h2><div class="three">${out.map(k => card3(g, k)).join('')}</div>${build(g)}</div>`);
+  }
+  function point() { // 每 25 波存一份，连增益、手牌、冷却一起。已经有旧的，让玩家自己挑
+    const w = eg.wave; if (w % N.POINT) { go(); return; } const old = points()[w + 1]; if (!old) save('points', { ...points(), [w + 1]: after });
+    show(`<div class="panel up"><h2>检查点：打过第 ${w} 波</h2><p>${old ? '这里已经存过一份，要换成这一局的吗？' : `已经存好，以后能直接从第 ${w + 1} 波开始，增益都在。`}</p>${old ? '<h3>这一局</h3>' : ''}${build(after)}${old ? `<h3>原来的</h3>${build(old)}` : ''}<div class="btns">${old ? '<button class="go" data-do="swapPoint">换成这一局的</button><button class="alt" data-do="nextWave">留着原来的</button>' : '<button class="go" data-do="nextWave">继续</button>'}</div></div>`);
+  }
+  const go = () => { const g = after; after = null; show(''); wave(g, 'next'); };
+  const starts = () => Object.keys(points()).map(Number).sort((a, b) => b - a).map(w => `<button class="alt" data-do="fromPoint" data-w="${w}">从第 ${w} 波开始</button>`).join('');
+  // 排行榜：只存在这台设备上，前 10 名，比打过第几波；一样高的先上榜的在前。名字是玩家随便填的，写进网页前要转义
+  const TOP = 10, safe = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), board = () => { const q = load('board', []); return Array.isArray(q) ? q : []; };
+  const rank = w => board().filter(q => q.w >= w).length; // 前面有几个人
+  const table = me => { const q = board(); return q.length ? `<ol class="board">${q.map((x, i) => `<li${i === me ? ' class="me"' : ''}><i>${i + 1}</i><b>${safe(x.n)}</b><span>第 ${+x.w} 波${x.f > 1 ? `<small>从 ${+x.f} 波开始</small>` : ''}</span></li>`).join('')}</ol>` : '<p>还没有人上榜。</p>'; };
+  function fell(me) { // me：刚上榜的是第几个；没传就是刚倒下，还没填名字
+    const w = eg.wave, b = best(), can = me === undefined && w > eg.from && rank(w - 1) < TOP; save('endless', null);
+    show(`<div class="panel up"><h2>倒在第 ${w} 波</h2><p>${eg.from > 1 ? `从第 ${eg.from} 波开始，` : ''}打过了 ${w - eg.from} 波。最高打过第 ${b.w} 波${b.from > 1 ? `（从第 ${b.from} 波开始）` : ''}。</p>${build(eg)}
+      ${can ? `<form class="name"><label for="who">能排第 ${rank(w - 1) + 1} 名，留个名字</label><input id="who" maxlength="12" autocomplete="off" placeholder="名字" value="${safe(load('who', ''))}"><button class="go">上榜</button></form>` : me === undefined ? '' : `<h3>排行榜 <small>只在这台设备上</small></h3>${table(me)}`}
+      <div class="btns">${starts()}<button class="${can ? 'alt' : 'go'}" data-do="fresh">从头再来</button><button class="alt" data-do="menu">回到选关</button></div></div>`);
+  }
+  function sign(name) { const n = name.trim().slice(0, 12); if (!n) { $('who').focus(); return; } const w = eg.wave - 1, i = rank(w), q = board(); q.splice(i, 0, { n, w, f: eg.from, t: Date.now() }); save('board', q.slice(0, TOP)); save('who', n); Sound.ready(3); fell(i); }
+  const ranks = () => show(`<div class="panel up"><h2>排行榜</h2><p class="muted">只在这台设备上，换手机或电脑看不到。</p>${table()}<div class="btns"><button class="go" data-do="endless">返回</button></div></div>`);
+  function hub() {
+    const old = load('endless', null), b = best(); show(`<div class="panel up"><h2>无尽模式</h2><p>怪一波接一波，越来越快。每 ${N.PICK} 波选一个增益，每 ${N.POINT} 波存一个检查点。每波开始心会补满，打中怪以后不能撤回。</p>${b.w ? `<p>最高打过第 ${b.w} 波${b.from > 1 ? `（从第 ${b.from} 波开始）` : ''}</p>` : ''}${old ? build(old.g) : ''}<div class="btns">${old ? `<button class="go" data-do="resume">继续第 ${old.g.wave} 波</button>` : ''}${starts()}<button class="${old ? 'alt' : 'go'}" data-do="fresh">从头开始</button><button class="alt" data-do="ranks">排行榜</button><button class="alt" data-do="menu">返回</button></div>${old ? '<p class="muted">重新开始会丢掉正在打的这一局。</p>' : ''}</div>`);
+  }
+  function won() { if (lv === END) { cleared(); return; } // 三颗星各算各的：过关页只看这一局，选关页记拿到过的，拿过就不掉（2026-12-30 用户定）
+    const b = s.best, crushed = hist.some(q => q.ev.some(e => e.t === 'crush')), got = [true, !crushed, b >= AIM()], all = load('stars', {}), old = all[lv] || [], sum = got.map((v, i) => v || !!old[i]);
+    const done0 = !!done[lv], fresh = done[lv] ? null : Object.values(SKILLS).find(q => q.at === lv + 1); done[lv] = Math.max(done[lv] || 0, b, 1); save('done', done); all[lv] = sum; save('stars', all);
+    const text = ['过关', '没掉心', `一口气倒 ${AIM()} 个（这次 ${b} 个）`];
+    show(`<div class="panel win"><h2>过关${got.every(Boolean) ? '，三颗星' : ''}</h2><ul class="stars">${text.map((t, i) => `<li>${STAR(got[i])}<span>${t}</span></li>`).join('')}</ul>${fresh ? `<p class="fresh">${Art[fresh.icon]}<span>解锁技能：${fresh.name}<br>以后每局都带着</span></p>` : ''}${!done0 && lv + 1 === N.UNLOCK ? `<p class="fresh">${Art.roadIcon}<span>解锁无尽模式<br>在选关页进去</span></p>` : ''}<div class="btns">${LV(lv + 1) && open(lv + 1) ? '<button class="go" data-do="next">下一关</button><button class="alt" data-do="again">再玩一次</button>' : '<button class="go" data-do="menu">回到选关</button>'}</div></div>`, 'low');
+  }
+  function lost() {
+    Sound.lose(); if (lv === END) { fell(); return; }
+    if (s.need > s.best && s.hearts > 0) { show(`<div class="panel"><h2>还没接着打起来</h2><p>要一口气倒 ${s.need} 个。先把蓝牌放上桌，再出红牌。</p><div class="btns"><button class="go" data-do="again">重来</button><button class="alt" data-do="undo">撤回一步</button></div></div>`, 'low'); return; }
+    if (s.max) { // 说清楚心掉在哪几步，好让人想明白输在哪
+      const when = hist.flatMap((q, i) => { const n = q.ev.filter(e => e.t === 'crush').length; return n ? [`第 ${i + 1} 步${q.ev[0].t === 'draw' ? '摸牌' : `出${Art.dot(q.ev[0].card.c)}之后`}${n > 1 ? `，掉了 ${n} 颗` : ''}`] : []; });
+      const rest = s.goal === 'nest' ? `老巢还剩 ${s.hp} 格` : s.goal === 'net' ? '发光的怪还没一起打倒' : `还差 ${E.left(s)} 个`;
+      const miss = [...new Set(s.L.filter(q => q.E.length).map(q => q.E[0].l[0]))].map(c => Art.dot(c)).join('');
+      show(`<div class="panel"><h2>${s.hearts > 0 ? `没有${miss}牌了` : '心掉光了'}，${rest}</h2>${when.length ? `<p>掉心的地方：</p><ul class="when">${when.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}
+      <div class="btns">${s.hearts > 0 ? '<button class="go" data-do="live">回到还能赢的那步</button>' : '<button class="go" data-do="back">回到掉心之前</button>'}<button class="alt" data-do="undo">撤回一步</button><button class="alt" data-do="again">重来</button></div></div>`, 'low'); return;
+    }
+    show(`<div class="panel"><h2>${s.dead ? '怪走过桌子了' : s.H.length ? '没有能出的牌了' : '牌用完了'}，还差 ${E.left(s)} 个</h2>
+      <div class="btns"><button class="go" data-do="again">重来</button><button class="alt" data-do="undo">撤回一步</button></div></div>`, 'low');
+  }
+  function menu() {
+    run++; busy = false; stage.classList.add('off'); document.body.classList.toggle('dark', dark(lv)); Sound.stop(); const hard = !!opt.hard, off = hard ? HARD : 0, set = hard ? LEVELS.hard : LEVELS, next = set.findIndex((_, i) => !done[off + i] && open(off + i)), cur = off + (next < 0 ? 0 : next), any = open(off);
+    const stars = load('stars', {}), cnt = i => (stars[i] || []).filter(Boolean).length, total = set.reduce((n, _, i) => n + cnt(off + i), 0);
+    const tile = (l, q) => { const i = off + q; return `<button data-do="play" data-i="${i}" class="${cnt(i) === 3 ? 'best' : done[i] ? 'done' : ''}" aria-label="第 ${q + 1} 关，${open(i) ? cnt(i) + ' 颗星' : '还没解锁'}"${open(i) ? '' : ' disabled'}>${q + 1}<i>${'★'.repeat(cnt(i))}</i></button>`; };
+    const maps = [['地图一 一条路', 1], ['地图二 两条路', 2], ['地图三 相克', 3]].map(([t, m]) => { const q = set.map((l, i) => l.map === m ? tile(l, i) : '').join(''); return `<h3>${t}${q ? '' : ' <small>还没做</small>'}</h3>${q ? `<div class="lv">${q}</div>` : ''}`; }).join('');
+    show(`<div class="panel home"><div class="hero"><div class="cast">${Art.card('R')}${Art.card('B')}${Art.card('Y')}${Art.card('G')}</div><h1>等你很久了</h1><div class="btns"><button class="go" data-do="play" data-i="${cur}"${any ? '' : ' disabled'}>${!any ? '先过普通第 1 关' : cur === 0 && !done[0] ? '开始' : next < 0 ? '再玩一次' : `继续第 ${next + 1} 关`}</button><button class="alt" data-do="endless"${done[N.UNLOCK - 1] ? '' : ' disabled'}>${done[N.UNLOCK - 1] ? `无尽模式${best().w ? `，最高第 ${best().w} 波` : ''}` : `过第 ${N.UNLOCK} 关解锁无尽模式`}</button></div></div><div class="side">
+      <div class="mode" role="radiogroup" aria-label="难度">${[[0, '普通'], [1, '困难']].map(([q, t]) => `<button data-do="mode" data-m="${q}" role="radio" aria-checked="${+hard === q}">${t}</button>`).join('')}</div>${hard ? '<p class="muted">过了普通版的哪一关，就开哪一关的困难版。</p>' : ''}
+      ${maps}<p class="muted">${total} / ${set.length * 3} 颗星</p>${kept() ? '' : '<p class="warn">这个浏览器不让保存进度，刷新就会没。请用 Chrome 或 Safari 的普通窗口打开。</p>'}
+      <h3>技能 <small>每局各用一次</small></h3><div class="skills">${Object.entries(SKILLS).map(([k, q]) => `<div data-k="${k}" class="${has(k) ? 'own' : 'no'}">${Art[q.icon]}<span><b>${q.name}</b>${has(k) ? q.text : `过第 ${q.at} 关解锁`}</span></div>`).join('')}</div>
+      <div class="tracks" role="radiogroup" aria-label="音乐">${[['hop', '音乐 A 蹦跳'], ['swing', '音乐 B 摇摆']].map(([q, t]) => `<label><input type="radio" name="track" data-track="${q}" ${opt.track === q ? 'checked' : ''}>${t}</label>`).join('')}</div>
+      <div class="toggles">${[['music', '音乐'], ['sfx', '音效'], ['motion', '震动和闪光']].map(([q, t]) => `<label><input type="checkbox" data-opt="${q}" ${opt[q] ? 'checked' : ''}>${t}</label>`).join('')}</div>
+      <div class="tracks" role="radiogroup" aria-label="画风">${[['px', '新画风'], ['flat', '原画风']].map(([q, t]) => `<label><input type="radio" name="look" data-look="${q}" ${opt.look === q ? 'checked' : ''}>${t}</label>`).join('')}</div>
+      ${log.length ? '<p class="muted">黄色代表三颗星。<button class="link" data-do="copy">复制试玩记录</button></p>' : ''}</div></div>`);
+  }
+  const ACT = { endless: hub, ranks, fresh: () => wave(N.fresh(Date.now()), 'fresh'), resume: () => { const q = load('endless', null); wave(q.g, 'resume', q); }, fromPoint: d => wave({ ...points()[d.w], seed: N.seed(Date.now()), from: +d.w }, 'point'), pick: d => { after = N.take(after, d.k, eg.wave); Sound.ready(3); point(); }, nextWave: () => go(), swapPoint: () => { save('points', { ...points(), [eg.wave + 1]: after }); go(); },
+    mode: d => { opt.hard = !!+d.m; save('opt', opt); menu(); }, play: d => begin(+d.i, 'menu'), next: () => begin(lv + 1, 'next'), again: () => begin(lv, 'again'), undo, menu, seen: () => { TWO() ? save('seenPass', true) : save('seenLesson', { ...load('seenLesson', {}), [lv]: true }); show(''); },
+    live: () => { while (hist.length > 1 && !E.canWin(hist.at(-1).s)) hist.pop(); undo(); }, // 退到最近一个还能赢的局面
+    back: () => { while (hist.length > 1 && hist.at(-1).s.hearts < s.max) hist.pop(); undo(); }, // 退到第一次掉心的前一刻
+    copy: (d, b) => navigator.clipboard.writeText(JSON.stringify(log)).then(() => { b.textContent = '已复制'; }, () => { b.textContent = '复制失败'; }) };
+  $('overlay').addEventListener('submit', e => { e.preventDefault(); sign($('who').value); });
+  $('overlay').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) { Sound.init(); ACT[b.dataset.do](b.dataset, b); } });
+  $('overlay').addEventListener('change', e => { if (e.target.dataset.look) { opt.look = e.target.dataset.look; applyOpt(); location.reload(); return; } if (e.target.dataset.track) { opt.track = e.target.dataset.track; opt.music = true; applyOpt(); Sound.init(); Sound.stop(); Sound.start(); return; } // 选了就试听
+    const q = e.target.dataset.opt; if (q) { opt[q] = e.target.checked; applyOpt(); } });
+  actors.addEventListener('pointerdown', e => { const c = e.target.closest('[data-stack]'); if (c) { e.preventDefault(); Sound.init(); Sound.start(); playCard(+c.dataset.stack); return; }
+    const t = e.target.closest('[data-take]'); if (t && !aiming && (picking < 0 || E.choices(s, picking).length)) { e.preventDefault(); e.stopPropagation(); Sound.init(); Sound.start(); takeBack(+t.dataset.take); } }); // 正准备把一张牌放上桌时，点桌子还是放牌
+  stage.addEventListener('pointerdown', e => { if (aiming && !e.target.closest('button, [data-stack]')) { again(); return; } // 正在看结果时：点路上打出去或换边，不用点准；没人可打就点桌子
+    if (picking < 0 || e.target.closest('[data-stack], button')) return; const y = (e.clientY - innerHeight / 2) / k + G.h / 2, can = E.choices(s, picking), lane = e.clientX < innerWidth / 2 ? 0 : 1; e.preventDefault();
+    if (y < G.table - 4 ? can.includes(lane) : y < G.table + 104 && !can.length) playCard(picking, can.length ? lane : undefined); else { again(); guide(); }
+  });
+  $('draw').onclick = () => { if (!$('draw').disabled) { Sound.init(); Sound.start(); playCard('D'); } };
+  for (const k of ['hammer', 'swap', 'push']) $(k).onclick = () => { Sound.init(); Sound.start(); useTool(k); };
+  $('ringBtn').onclick = () => { Sound.init(); ring(); }; stage.addEventListener('pointerdown', e => { if (!$('ring').hidden && !e.target.closest('#ringBtn')) { ring(false); e.stopPropagation(); e.preventDefault(); } }, true);
+  $('menuBtn').onclick = menu; $('undoBtn').onclick = undo; $('redoBtn').onclick = () => { if (lv !== END) begin(lv, 'again'); };
+  addEventListener('keydown', e => { if (stage.classList.contains('off') || $('overlay').innerHTML) return; if (/^[1-5]$/.test(e.key) && vP[e.key - 1]) playCard(e.key - 1); if (picking >= 0 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) look(picking, e.key === 'ArrowLeft' ? 0 : 1); if (picking >= 0 && e.key === 'Escape') { again(); guide(); } if (e.key === 'd' && !$('draw').hidden && !$('draw').disabled) playCard('D'); if (e.key === 'z' || e.key === 'Backspace') undo(); if (e.key === 'c' && !$('ringBtn').hidden) ring(); if (e.key === 'Escape') ring(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Sound.stop(); else if (!stage.classList.contains('off')) Sound.start(); });
+  addEventListener('resize', () => { // 屏幕变形就按新排版重摆，正在播的动画直接跳到结果
+    if (!layout() || !s || stage.classList.contains('off')) return; const was = busy; again(); run++; busy = false; pending = -1; heat = 0; rebuild();
+    if (was && E.status(s) !== 'playing' && !$('overlay').innerHTML) E.status(s) === 'won' ? won() : lost();
+  });
+
+  $('sign').innerHTML = Art.sign; $('fog').firstElementChild.innerHTML = Art.cloud;
+  // 网址后加 #7 直接到第 7 关
+  const boot = () => { applyOpt(); layout(); +location.hash.slice(1) ? begin(Math.min(LEVELS.length, +location.hash.slice(1)) - 1, 'menu') : menu(); requestAnimationFrame(frame); };
+  document.documentElement.classList.toggle('px', PX); PX ? Pixel.ready([...LEVELS, ...LEVELS.hard]).then(boot) : boot();
+  if (PX) document.addEventListener('pointermove', e => { // 牌跟着鼠标微微倾斜
+    const c = e.target.closest?.('.card.top'); document.querySelectorAll('.tilt').forEach(q => { if (q !== c) { q.classList.remove('tilt'); q.style.cssText = q.style.cssText.replace(/--r[xy]:[^;]*;?/g, ''); } }); if (!c || e.pointerType === 'touch' || !opt.motion) return;
+    const b = c.getBoundingClientRect(); c.classList.add('tilt'); c.style.setProperty('--ry', ((e.clientX - b.left) / b.width - .5) * 26 + 'deg'); c.style.setProperty('--rx', (.5 - (e.clientY - b.top) / b.height) * 22 + 'deg');
+  });
+  // 自动试玩用，只读
+  window.__probe = () => ({ geo: { ...G, k }, at: vL.map(q => q.map(a => [a.x, a.y, a.z])), lv, busy, gain: Sound.gain(), picking, side, aiming, wires: wires.length, undos: rec?.undos, marks: $('marks').textContent, status: s && E.status(s), state: s && JSON.parse(JSON.stringify(s)), hist: hist.length, view: { R: vR.map(a => a.id), E: vL.map(q => q.map(a => a.l)), T: vT.map(a => a.c), P: vP.map(a => a.c) } });
+})();
+</script>
+</body>
+</html>
