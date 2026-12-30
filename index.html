@@ -208,7 +208,7 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
 .mapbar { position: relative; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: max(10px, env(safe-area-inset-top)) 14px 0; } .mapbar button { min-height: 46px; font-size: 17px; padding: 4px 16px 8px; } .mapbar .mode { gap: 6px; } .mapbar .mode button { height: 46px; opacity: .8; } .mapbar .mode button[aria-checked="true"] { opacity: 1; }
 .track { position: absolute; inset: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; } .track::-webkit-scrollbar { display: none; }
 .map { position: relative; flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 66px 0 var(--foot, 150px); }
-.map header { position: relative; inset: auto; display: flex; justify-content: center; align-items: center; gap: 14px; padding: 0 12px; text-align: center; } .map header > div { width: 62px; height: 62px; flex: none; } .map header > div > * { display: block; width: 100%; height: 100%; overflow: visible; } .map header .ko { display: none; } .map h2 { font-size: 34px; line-height: 1.1; text-shadow: 0 4px 0 rgba(0, 0, 0, .45); } .map h2 small { display: block; font-size: 16px; margin-top: 5px; color: #FFE9B8; }
+.map header { position: relative; z-index: 1; inset: auto; display: flex; justify-content: center; align-items: center; gap: 14px; padding: 0 12px; text-align: center; } .map header > div { width: 62px; height: 62px; flex: none; } .map header > div > * { display: block; width: 100%; height: 100%; overflow: visible; } .map header .ko { display: none; } .map h2 { font-size: 34px; line-height: 1.1; text-shadow: 0 4px 0 rgba(0, 0, 0, .45); } .map h2 small { display: block; font-size: 16px; margin-top: 5px; color: #FFE9B8; }
 .board.lv { position: relative; display: block; width: min(100%, 1240px); max-height: 560px; height: 100%; margin: 0 auto; align-self: center; }
 .px .board.lv button, .board .soon { position: absolute; left: var(--x); top: var(--y); width: var(--n); height: var(--n); margin: calc(var(--n) / -2) 0 0 calc(var(--n) / -2); } .px .board.lv { --n: 54px; } .px .board.lv button { font-size: 22px; padding: 0 0 9px; opacity: 1; background: #5B4F86; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .3), inset 0 0 0 3px rgba(255, 255, 255, .22); } .px .board.lv button.done { background: #1FA37B; } .px .board.lv button.best { background: #E2A21C; } .px .board.lv button:disabled { background: #35304A; color: #8F88AC; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .3); } .board.lv i { font-size: 11px; bottom: 7px; }
 .px .board.lv .boss { --n: 66px; } .px .board.lv .boss:not(:disabled, .done, .best) { background: #A93226; }
@@ -268,10 +268,10 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   const COLORS = 'RBYG', HAND = 5, WILD_AT = 5, CAP = 2, DRAW = 2, SHOW = 4, SMASH = 2, PUSH = 2; // 摸一次拿 DRAW 张，牌堆上露出 SHOW 张
 
   // 关卡写法：敌人 "R>Y BR>YG!" = 红怪背黄牌，然后是带蓝盾、背两张牌的红色精英；h 是开局手牌。两条队伍就写成数组。
-  // 结尾 ! 是精英，~ 会发光，# 是首领（所有盾要一口气打完，不然长回来），^ 是相克怪（只是长相不同，l 里写的仍是要出的牌：炭石 B、水母 Y、枯木 R、雷云 G），% 是身上画血条（一格一滴，打掉不会长回来）。cap 每条路最多站几个，不写是 2。r 是预备队，写成几套，重来时换一套。
+  // 结尾 ! 是精英，~ 会发光，# 是首领（所有盾要一口气打完，不然长回来），^ 是相克怪（只是长相不同，l 里写的仍是要出的牌：炭石 B、水母 Y、枯木 R、雷云 G），% 是身上画血条（一格一滴，打掉不会长回来）。首领的盾写小写字母，就是画成相克怪的样子，要出的牌还是那个字母（GbY#）；look 只给画面用。cap 每条路最多站几个，不写是 2。r 是预备队，写成几套，重来时换一套。
   function start(level, variant = 0) {
     let id = 1; const lanes = [].concat(level.e), ds = [].concat(level.d);
-    const foe = t => { const boss = t.includes('!'), glow = t.includes('~'), king = t.includes('#'), sh = t.includes('^'), bar = t.includes('%'), [l, d = ''] = t.replace(/[!~#^%]/g, '').split('>'); return { id: id++, l, l0: l, d, boss, glow, king, sh, ...(bar && { bar }) }; };
+    const foe = t => { const boss = t.includes('!'), glow = t.includes('~'), king = t.includes('#'), sh = t.includes('^'), bar = t.includes('%'), [raw, d = ''] = t.replace(/[!~#^%]/g, '').split('>'), l = raw.toUpperCase(); return { id: id++, l, l0: l, d, boss, glow, king, sh, ...(bar && { bar }), ...(raw !== l && { look: raw }) }; };
     const row = str => str ? str.split(' ').map(foe) : [];
     const pick = x => [].concat(x || '')[variant % [].concat(x || '').length];
     const s = {
@@ -522,12 +522,17 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   { map: 3, no: 8, e: ['B G>Y R>Y', 'B>B Y^ B^'], r: 'B>R R Y>Y^ G>Y Y^ B>G^', cap: 3, h: 'RGYB', d: 3, hearts: 3, k: 'BRGYRGYBRG', star: 6 },
   { map: 3, no: 9, e: ['G B>B G', 'Y>Y B>R G^'], r: 'R Y>G^ G^ GR>RY!^ Y>Y^ B>B YR>BB!^', cap: 3, h: 'RRGYB', d: 3, hearts: 3, k: 'GYBBRGYYRRRR', star: 6 },
   { map: 3, no: 10, e: ['G>R R>G^ B>R', 'G^ B Y>B^'], r: 'Y>R^ G>G R>G^ G B>B^ GYB#', cap: 3, h: 'YBRRG', d: 3, hearts: 3, k: 'BGYRGBYR', star: 6 },
-  // 地图四：血条。普通怪、相克怪、两格血的小怪（% 身上画血条，RR% 要两张红）混着来，两格血的倒下会还牌。1 认识两格血，2 更多，3 爽关，4 加精英，5 全混合
+  // 地图四：血条。普通怪、相克怪、两格血的小怪（% 身上画血条，RR% 要两张红）混着来，两格血的倒下会还牌。1 认识两格血，2 更多，3 爽关，4 加精英，5 全混合，6 全混合更多，7 加精英，8 爽关，9 两个精英，10 首领：盾混相克，小写字母的那块画成相克怪
   { map: 4, no: 1, e: ['Y>R^ R>B GG>BY%', 'GG>BR% B R^'], r: 'B>Y G>B^ B^', cap: 3, h: 'RGBGR', d: 3, hearts: 3, k: 'BGRYYGBRYB', star: 6 },
   { map: 4, no: 2, e: ['G>B BB>R% R>R', 'B>B^ R>B^ BB>RG%^'], r: 'B>G Y>G G>B^ BB>YY%', cap: 3, h: 'RYBR', d: 3, hearts: 3, k: 'GBYRBYGRGY', star: 6 },
   { map: 4, no: 3, e: ['G>B B>Y Y>G', 'G B R>B^'], r: 'RR>BY% BB>Y%^ Y>G^ RR>G% G', cap: 3, h: 'GRBGR', d: 3, hearts: 3, k: 'YGRBRBYG', star: 6 },
   { map: 4, no: 4, e: ['Y>B B>Y^ Y>R', 'B^ GG>R%^ RR>Y%^'], r: 'R>G G>B^ RR>BB% B>G RG>BY!%', cap: 3, h: 'RGYG', d: 3, hearts: 3, k: 'YRBGYRBGGY', star: 6 },
   { map: 4, no: 5, e: ['R>G GG>R% R>B^', 'B>Y YY>R% R>Y'], r: 'R>R^ YB>RG!% RR>B% B>G YY>G%^ G', cap: 3, h: 'RGBB', d: 3, hearts: 3, k: 'YBRGYGRBRG', star: 6 },
+  { map: 4, no: 6, e: ['GG>B% BB>YR% YY>YY%^', 'R G R>G'], r: 'B>R R^ Y>R^ GG>R%^ R>R', cap: 3, h: 'BGRY', d: 3, hearts: 3, k: 'GYRBGBYRRY', star: 6 },
+  { map: 4, no: 7, e: ['R>B B^ GG>R%', 'YY>B%^ BB>G% GG>BR%^'], r: 'Y>Y^ R Y>Y^ G>B^ B>G BG>BR!%', cap: 3, h: 'GRYY', d: 3, hearts: 3, k: 'GRBYGBYRYR', star: 6 },
+  { map: 4, no: 8, e: ['R>G B GG>YY%', 'Y B>B^ R^'], r: 'BB>Y% Y G>B^ B>Y RR>G%^ G', cap: 3, h: 'YBRRB', d: 3, hearts: 3, k: 'BGYRYGRBBR', star: 6 },
+  { map: 4, no: 9, e: ['B G>R RR>B%^', 'B^ Y^ G>R'], r: 'GR>BG!% GG>R% R^ RG>BR!% Y>G GG>Y% YY>G%^', cap: 3, h: 'GGBYB', d: 3, hearts: 3, k: 'BRYGGYBRGBRY', star: 6 },
+  { map: 4, no: 10, e: ['B^ GG>Y% Y', 'B>R Y^ R>G'], r: 'RR>B%^ B>G Y>Y G>Y YY>YY% gBR#', cap: 3, h: 'GBRYG', d: 3, hearts: 3, k: 'GRBYGBYRGY', star: 6 },
 ], { hard: [
   { map: 1, no: 1, e: 'Y R G>B B>Y Y R>R B>R G>R', h: 'GYRBR', d: 3, hearts: 3, star: 7 },
   { map: 1, no: 2, e: 'G>R R>R Y>B B R>Y G>Y Y B>G', h: 'YRGB', d: 3, hearts: 3, star: 7 },
@@ -564,6 +569,11 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   { map: 4, no: 3, e: ['R>R^ B>R RR>RY%', 'G>Y^ YY>B% B>Y'], r: 'Y>B R^ BB>RY% R>B^ B RR>Y%^', cap: 3, h: 'YGBY', d: 3, hearts: 3, k: 'YGBRBGRYYB', star: 6 },
   { map: 4, no: 4, e: ['B>B R>B^ BB>G%', 'G>R^ B RR>G%'], r: 'G>G GY>BB!% GR>YB!%^ GG>YG% Y>B^ BB>Y%', cap: 3, h: 'YBYG', d: 3, hearts: 3, k: 'BRGYBGRYGY', star: 6 },
   { map: 4, no: 5, e: ['B>G^ Y>G G', 'GG>R% RR>Y%^ Y>G'], r: 'R YY>R% YR>YG!%^ BG>YG!% Y>R^ BB>RR%^ RR>GY%', cap: 3, h: 'GRBB', d: 3, hearts: 3, k: 'RGYBGBRYGR', star: 6 },
+  { map: 4, no: 6, e: ['G YY>BB% BB>Y%^', 'G RR>B% B>G^'], r: 'G>B^ B R>G GG>B%^ B^ GG>B%', cap: 3, h: 'RGGB', d: 3, hearts: 3, k: 'BYRGYBRGBY', star: 6 },
+  { map: 4, no: 7, e: ['BB>R%^ R GG>YY%', 'Y^ RR>B% B'], r: 'GY>RY!% G>Y Y>R R GY>GR!%^ GG>B% BB>BG%', cap: 3, h: 'BGBR', d: 3, hearts: 3, k: 'BRYGYGBRYRGB', star: 6 },
+  { map: 4, no: 8, e: ['R GG>B% B>Y^', 'B>B Y>B^ B>G'], r: 'YY>B% B>R^ GG>R% RR>Y% Y B^ G', cap: 3, h: 'YYYGB', d: 3, hearts: 3, k: 'YBRGGRYBRY', star: 6 },
+  { map: 4, no: 9, e: ['GG>RB% R Y^', 'RR>B% B>B^ G^'], r: 'YB>RG!% GG>Y% Y>R^ BB>RY% GR>RY!%^ B>Y GY>BY!% RR>GR%', cap: 3, h: 'RBGRY', d: 3, hearts: 3, k: 'GBRYYBGRGBYR', star: 6 },
+  { map: 4, no: 10, e: ['R GG>BY% B', 'B>R YY>R%^ RR>RY%'], r: 'Y>R BR>RR!% Y BB>GG%^ G>R^ R>G gyB#', cap: 3, h: 'GBYGB', d: 3, hearts: 3, k: 'BGYRBRGYYGRB', star: 6 },
 ] }));
 </script><script>
 // 无尽模式：波次、增益、技能冷却、检查点。只有数据和规则，画面在 game.js。随机数种子存在状态里，刷新网页结果不变
@@ -731,11 +741,19 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   // 老巢：越砸越破，格子就是血
   const nest = (hp, max) => { const q = hp / max; return `<svg ${hp ? '' : 'style="transform:scaleY(.4);transform-origin:50% 90%"'} viewBox="0 0 150 92" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><path d="M14 74Q10 26 46 20L58 4 75 18 94 2 104 20Q140 28 136 74z" fill="#6B4B8A"/><path d="M26 66Q26 38 50 34" stroke="#A583C9" stroke-width="5"/><path d="M52 74Q52 46 75 46T98 74z" fill="${INK}"/><circle cx="66" cy="62" r="4" fill="${FILL.Y}" stroke="none"/><circle cx="84" cy="62" r="4" fill="${FILL.Y}" stroke="none"/>${q < .7 ? '<path d="M112 28l-8 12 9 6-7 12"/>' : ''}${q < .4 ? '<path d="M36 28l8 10-9 8 6 10M88 12l-6 12 8 6"/>' : ''}
     ${Array.from({ length: max }, (_, i) => `<rect x="${75 - max * 5.5 + i * 11}" y="78" width="9" height="11" rx="2.500" stroke-width="2" fill="${i < hp ? FILL.R : '#fff'}"/>`).join('')}</svg>`; };
-  // 首领：黑身体，胸前一排盾，打掉的变暗，下一张要打的最大
+  // 首领：黑身体，胸前一排盾，打掉的变暗，下一张要打的最大。l0 里的小写字母是相克盾：画成那种怪的小脸，不写要用哪种牌
+  const eyes = y => `<path d="M-4.500 ${y}h3v3h-3zM1.500 ${y}h3v3h-3z" fill="#FFF0A8"/>`;
+  const MINI = { // 炭石的火苗、水母的触须、枯木的叶子、雷云的闪电，都画得比身体夸张，缩小了也认得出
+    B: `<path d="M-6-2Q-8-9-3-10L-1-7 2-13Q8-8 6-2z" fill="#FF9A2E"/><path d="M-9 8L-8-1-4-4H5L9 0V8z" fill="${TINT.B[0]}"/>` + eyes(1),
+    Y: `<path d="M-7 3h3v8h-3zM-1.500 3h3v8h-3zM4 3h3v8h-3z" fill="#7FC4F2"/><path d="M-9 4V-1Q-9-10 0-10T9-1V4z" fill="${TINT.Y[0]}"/>` + eyes(-3),
+    R: `<path d="M-5-3L-10-11-2-9zM5-3L10-11 2-9z" fill="#1FBF8F"/><path d="M-7-5H7V9H-7z" fill="${TINT.R[0]}"/><path d="M-7-5H7V-2H-7z" fill="${TINT.R[1]}"/>` + eyes(1),
+    G: `<path d="M1 0H7L4 5H7L-3 13-1 7H-5z" fill="#FFC22E"/><path d="M-10 2V-3L-6-5-3-10H4L7-5 10-3V2z" fill="${TINT.G[0]}"/>` + eyes(-4),
+  };
+  const mini = (c, R) => `<circle r="${R}" fill="${PAPER}"/><g transform="scale(${R / 13.5})" stroke="none">${MINI[c]}</g>`;
   const king = (l, l0) => { const n = l0.length, done = n - l.length, w = 24;
     return svg(84, 84, `<g class="legs"><path d="M28 70v10h-8"/><path d="M56 70v10h8"/></g><path d="M8 74Q2 24 20 18Q42 8 64 18 82 24 76 74 42 84 8 74z" fill="#3A2F5C"/><path d="M15 58Q10 30 26 23" stroke="#6A5A9C" stroke-width="5"/><path d="M20 17L19-8 32 5 42-13 52 5 65-8 64 17z" fill="${FILL.Y}"/><circle cx="42" cy="8" r="4" fill="${FILL.R}"/>
       <g class="mad" fill="#FFF0A8" stroke="none"><path d="M20 30L38 38Q36 46 28 45 20 43 20 30zM64 30L46 38Q48 46 56 45 64 43 64 30z"/></g><g class="ko" stroke="#FFF0A8" stroke-width="4"><path d="M23 32l10 10m0-10l-10 10M51 32l10 10m0-10l-10 10"/></g>
-      ${[...l0].map((c, i) => { const x = 42 + (i - (n - 1) / 2) * w, on = i >= done, R = i === done ? 12 : 9.5; return `<g transform="translate(${x} 62)"><circle r="${R}" fill="${on ? DARK[c] : INK}" ${i === done ? 'stroke="#fff"' : ''}/>${on ? glyph(c, 0, 0, R * .56) : ''}</g>`; }).join('')}`); };
+      ${[...l0].map((c, i) => { const x = 42 + (i - (n - 1) / 2) * w, on = i >= done, R = i === done ? 12 : 9.5, C = c.toUpperCase(); if (on && c !== C) return `<g transform="translate(${x} 62)">${mini(C, i === done ? 14 : 11.5)}</g>`; return `<g transform="translate(${x} 62)"><circle r="${R}" fill="${on ? DARK[c] : INK}" ${i === done ? 'stroke="#fff"' : ''}/>${on ? glyph(c, 0, 0, R * .56) : ''}</g>`; }).join('')}`); };
   // 路口的门：两条路各有一个
   const gate = svg(84, 84, `<path d="M8 78V38Q8 6 42 6T76 38V78z" fill="#57496E"/><path d="M20 78V42Q20 18 42 18T64 42V78z" fill="${INK}"/><path d="M12 40h8M14 58h6M64 40h8M64 58h6M42 6v12" stroke-width="2.4"/>`);
   const hammer = svg(60, 60, `<path d="M27 24l7 0 4 30h-10z" fill="#9A6A43"/><path d="M8 8h36l8 6v10l-8 4H8z" fill="#8FD0FF"/><path d="M14 13h26" stroke="#fff"/>`), swapIcon = svg(60, 60, `<path d="M6 24Q10 6 32 8l0-6 16 12-16 12v-8q-14-2-16 8z" fill="${FILL.Y}"/><path d="M54 36Q50 54 28 52v6L12 46l16-12v8q14 2 16-8z" fill="${FILL.G}"/>`);
@@ -1048,8 +1066,8 @@ window.Sound = (function () {
   }
   const wait = ms => new Promise(f => setTimeout(f, ms / speed));
 
-  const face = e => e.king ? Art.king(e.l, e.l0) : Art.enemy(e.l, e.d, e.boss, e.sh, e.bar && e.l0), big = e => e.king ? 1.2 : e.boss ? 1.14 : 1;
-  const foe = (e, more) => actor('enemy' + (e.glow ? ' glow' : ''), face(e), { king: e.king, sh: e.sh, bar: e.bar, l0: e.l0, id: e.id, l: e.l, d: e.d, boss: e.boss, glow: e.glow, ...more });
+  const face = e => e.king ? Art.king(e.l, e.look || e.l0) : Art.enemy(e.l, e.d, e.boss, e.sh, e.bar && e.l0), big = e => e.king ? 1.2 : e.boss ? 1.14 : 1;
+  const foe = (e, more) => actor('enemy' + (e.glow ? ' glow' : ''), face(e), { king: e.king, sh: e.sh, bar: e.bar, l0: e.l0, look: e.look, id: e.id, l: e.l, d: e.d, boss: e.boss, glow: e.glow, ...more });
   function peek(ms) { // 雾边上能看见的人：站好位置，新看见的从雾里冒出来
     for (const e of s.R.slice(0, s.see)) if (!vR.some(a => a.id === e.id)) { const a = foe(e, {}); put(a, ...G.from); a.el.style.opacity = 0; vR.push(a); }
     vR.forEach((a, i) => { const [x, y, z] = G.seat; a.el.style.opacity = 1; a.el.style.zIndex = 39 - i; a.el.classList.toggle('far', i > 0); ms ? to(a, x, y, z, ms) : put(a, x, y, z); });
@@ -1076,7 +1094,7 @@ window.Sound = (function () {
   const SKILLS = { swap: { at: 20, name: '换手牌', icon: 'swapIcon', text: '手牌全放掉，从牌堆换同样多张。有牌堆的关才能用' }, hammer: { at: 50, name: '锤子', icon: 'hammer', text: '打掉最近的 2 个，牌归你' } };
   const owned = k => !!done[SKILLS[k].at - 1], worn = () => { const q = Object.keys(SKILLS).filter(owned), k = load('skill', ''); return q.includes(k) ? k : q[0] || ''; }, has = k => worn() === k;
   function tools() {
-    const h = $('hammer'), w = $('swap'), q = $('ringBtn'); if (!q.innerHTML) { q.innerHTML = `${Art.ringIcon}<b>克制</b>`; $('undoBtn').innerHTML = `${Art.undoIcon}<b>撤回</b>`; } q.hidden = ![...s.L.flatMap(q => q.E), ...s.R].some(e => e.sh) && $('ring').hidden; h.hidden = !has('hammer');
+    const h = $('hammer'), w = $('swap'), q = $('ringBtn'); if (!q.innerHTML) { q.innerHTML = `${Art.ringIcon}<b>克制</b>`; $('undoBtn').innerHTML = `${Art.undoIcon}<b>撤回</b>`; } q.hidden = ![...s.L.flatMap(q => q.E), ...s.R].some(e => e.sh || e.look) && $('ring').hidden; h.hidden = !has('hammer');
     h.innerHTML = `${Art.hammer}<b>锤 2 个</b>`; h.disabled = !E.targets(s).length; w.hidden = !has('swap') || !s.deck; w.innerHTML = `${Art.swapIcon}<b>换手牌</b>`; w.disabled = !s.swap || !E.more(s);
     const p = $('push'), v = $('heavy'), cool = s.cool || {}, cd = s.cd || {}, tag = (k, name) => `<b>${cd[k] ? `等 ${cd[k]} 次` : name}</b>`; p.hidden = cool.push === undefined; v.hidden = cool.heavy === undefined; if (lv !== END) return;
     h.hidden = cool.hammer === undefined; w.hidden = cool.swap === undefined; h.innerHTML = Art.hammer + tag('hammer', '铁锤'); w.innerHTML = Art.swapIcon + tag('swap', '换手牌'); p.innerHTML = Art.pushIcon + tag('push', '推怪'); v.innerHTML = Art.heavyIcon + tag('heavy', '重击好了');
@@ -1336,7 +1354,7 @@ window.Sound = (function () {
   function begin(i, how, q) {
     if (q) ew = q.level; lv = i; run++; busy = false; pending = -1; speed = 1; heat = 0; hist = []; picking = -1; side = undefined; $('marks').innerHTML = ''; stage.classList.remove('picking'); layout();
     if (q) s = q.state; else { s = E.start(LV(i)); s.free = lv < HARD; s.hammer = +has('hammer'); s.swap = +(has('swap') && !!s.deck); } stage.classList.toggle('endless', !!q); $('table').textContent = q ? news(eg.wave) : ''; // 预备队和牌堆都固定，重来还是同一套
-    rec = { at: new Date().toISOString(), level: (q ? '无尽' : LV(i).map) + '-' + LV(i).no, how, plays: 0, undos: 0, result: 'left' }; log.push(rec); saveLog();
+    rec = { at: new Date().toISOString(), level: (q ? '无尽' : LV(i).map) + '-' + LV(i).no, how, plays: 0, undos: 0, result: 'left' }; log.push(rec); saveLog(); if (!q) save('last', { ...load('last', {}), [+(i >= HARD)]: i % HARD });
     seen = 0; show(''); stage.classList.remove('off'); $('lvName').textContent = q ? `无尽 第 ${eg.wave} 波` : `${NAME[LV(i).map]} · ${i % HARD + 1}${i >= HARD ? ' 困难' : ''}`; stage.classList.toggle('hard', !q && i >= HARD); tip(''); $('undoBtn').classList.remove('nudge'); stage.classList.toggle('night', dark(i));
     ring(false); parts = []; texts = []; wires = []; rebuild(); Sound.init(); Sound.duck(false); Sound.set({ heat: 0 }); Sound.start();
     if (opt.motion) { all().forEach((a, q) => a.el.animate([{ opacity: 0, translate: '0 -30px' }, { opacity: 1, translate: '0 0' }], { duration: 260, delay: q * 35, fill: 'backwards', easing: 'ease-out' })); vP.forEach((a, q) => a.el.animate([{ translate: '0 200px' }, { translate: '0 0' }], { duration: 300, delay: 120 + q * 25, fill: 'backwards', easing: 'cubic-bezier(.2,1.3,.4,1)' })); }
@@ -1425,15 +1443,15 @@ window.Sound = (function () {
   // ---------- 标题页、地图页、设置 ----------
   const TITLE = ['', '一条路', '两条路', '相克', '血条'];
   const leave = () => { run++; busy = false; stage.classList.add('off'); document.body.classList.remove('dark'); Sound.stop(); };
-  const track = () => { // 现在该打哪一关。困难版要先过同一关的普通版
-    const hard = !!opt.hard, off = hard ? HARD : 0, set = hard ? LEVELS.hard : LEVELS, next = set.findIndex((_, i) => !done[off + i] && open(off + i)); return { hard, off, set, next };
+  const track = () => { // 现在该打哪一关：从上次打开的那关往后找没过的，后面都过了再从头找；没有记录就从过了的最后一关往后找（预览版可以跳关，从头找会让人以为进度没了）
+    const hard = !!opt.hard, off = hard ? HARD : 0, set = hard ? LEVELS.hard : LEVELS, todo = (_, i) => !done[off + i] && open(off + i), from = load('last', {})[+hard] ?? Math.max(0, ...set.map((_, i) => done[off + i] ? i : 0)), ahead = set.findIndex((l, i) => i >= from && todo(l, i)), next = ahead < 0 ? set.findIndex(todo) : ahead; return { hard, off, set, next };
   };
   const calm = () => opt.motion ? '' : ' calmly';
   function home() {
     leave(); const { hard, set, next } = track(), can = PREVIEW || !!done[N.UNLOCK - 1], w = best().w; seen = set[Math.max(0, next)].map;
     show(`<div class="title${calm()}"><canvas class="scene" data-map="${seen}" aria-hidden="true"></canvas><button class="gear" data-do="settings">设置</button>
       <div class="logo"><div class="troupe" aria-hidden="true">${[...'RBYG'].map(c => `<div>${Art.card(c)}</div>`).join('')}</div><h1>等你很久了</h1></div>
-      <div class="start"><button class="go" data-do="menu">${next < 0 ? '选关' : !next && !hard && !done[0] ? '开始' : `继续第 ${next + 1} 关`}${hard ? '<small>困难</small>' : ''}</button><button class="alt" data-do="endless"${can ? '' : ' disabled'}>无尽模式${can ? w ? `<small>最高第 ${w} 波</small>` : '' : `<small>过第 ${N.UNLOCK} 关解锁</small>`}</button></div>
+      <div class="start"><button class="go" data-do="menu">${next < 0 ? '选关' : !next && !hard && !Object.keys(done).length ? '开始' : `继续第 ${next + 1} 关`}${hard ? '<small>困难</small>' : ''}</button><button class="alt" data-do="endless"${can ? '' : ' disabled'}>无尽模式${can ? w ? `<small>最高第 ${w} 波</small>` : '' : `<small>过第 ${N.UNLOCK} 关解锁</small>`}</button></div>
       ${kept() ? '' : '<p class="warn">这个浏览器不让保存进度，刷新就会没。请用 Chrome 或 Safari 的普通窗口打开。</p>'}</div>`, 'full'); paint();
   }
   // 地图标题两边站的怪：有首领就站首领，没有就站这张地图里最特别的
