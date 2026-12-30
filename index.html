@@ -940,9 +940,9 @@ window.Sound = (function () {
     start() { if (!ac || timer) return; step = 0; nextAt = ac.currentTime + 0.05; timer = setInterval(schedule, 25); },
     stop() { clearInterval(timer); timer = null; },
     duck(on) { if (ac) musicBus.gain.setTargetAtTime(on ? 0.02 : level(), ac.currentTime, on ? 0.03 : 0.15); },
-    pick: fx(t => { sweep(t, .06, 1, 2600, 5200); tone(sfxBus, 'triangle', 620, t, .07, .4, 880); }), // 第一次点：牌抬起来，轻轻一声
+    pick: fx(t => sweep(t, .09, .9, 1800, 5000)), // 第一次点：牌抬起来，轻轻一声刷
     slap: fx(t => { sweep(t, .13, 1.1, 900, 4200); const q = t + .12; hiss(sfxBus, q, .05, .75, 1500); tone(sfxBus, 'triangle', 330, q, .06, .4, 150); tone(sfxBus, 'sine', 150, q, .09, .5, 60); }), // 打出去：刷——啪
-    place: fx(t => { tone(sfxBus, 'triangle', 392, t, 0.07, 0.3, 300); hiss(sfxBus, t, 0.04, 0.12, 3000); }),
+    place: fx(t => sweep(t, .125, .9, 1300, 4600)), // 换牌、摸牌：每张一声刷，不带“咔”（用户 2026-12-30）
     ready: fx((t, n) => tone(sfxBus, 'square', penta(n + 9), t, 0.05, 0.08)),
     hit: fx((t, n) => { // 连倒一个比一个高
       tone(sfxBus, 'triangle', penta(n + 4), t, 0.26, 0.45); tone(sfxBus, 'triangle', penta(n + 6), t + 0.02, 0.22, 0.22);
@@ -1095,7 +1095,7 @@ window.Sound = (function () {
       if (ev.t === 'push') { if (ev === r.events[0]) { Sound.crush(); say(G.cx, G.mid[1], '退后', 40 * Math.max(1, G.z), '#8FD0FF'); if (opt.motion) shake = 8; } march(ev.lane, ev.dist, 320); if (r.events[r.events.indexOf(ev) + 1].t !== 'push') { await wait(340); if (old()) return; } }
       if (ev.t === 'shuffle') { Sound.crush(); hearts(ev.hearts); say(G.cx, G.table - 18, '掉了一颗心', 32 * Math.max(1, G.z), '#FF9C8E'); await wait(300); if (old()) return; }
       if (ev.t === 'smash') { const a = vL[ev.lane].find(a => a.id === ev.enemy), { x, y } = a; vL[ev.lane] = vL[ev.lane].filter(q => q !== a); a.el.style.zIndex = 70; a.el.classList.add('out'); to(a, x, y - 40 * G.z, a.z * 1.15, 130); await wait(150); if (old()) return; Sound.crush(); if (opt.motion) shake = 16; burst(x, y, a.l.at(-1), 26, 1.2); a.el.animate([{ scale: '1 1' }, { scale: '1.5 .1', opacity: 0 }], { duration: 170, fill: 'forwards' }); await wait(260); if (old()) return; a.el.remove(); if (ev.drops.length) Sound.drop(); }
-      if (ev.t === 'swap') { vP.forEach(a => to(a, ...G.draw, .3, 200, 'ease-in')); Sound.place(); await wait(220); if (old()) return; Sound.more(); }
+      if (ev.t === 'swap') { vP.forEach(a => to(a, ...G.draw, .3, 200, 'ease-in')); Sound.place(); await wait(220); if (old()) return; }
     }
     busy = false; rebuild(); if (kind !== 'push' && kind !== 'shuffle') vP.forEach((a, q) => a.el.animate([{ translate: '0 60px', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: opt.motion ? 220 : 1, delay: q * 40, fill: 'backwards', easing: 'ease-out' }));
     if (E.status(s) !== 'playing') { rec.result = E.status(s); saveLog(); setTimeout(() => { if (me === run) E.status(s) === 'won' ? won() : lost(); }, 500); }
