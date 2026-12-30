@@ -428,19 +428,19 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
 // 关卡只是数据。map 第几张地图，no 第几关。e 敌人（R>Y 被红牌打倒、背黄牌；BR>YG! 带盾的精英，要两张；~ 会发光；# 首领，所有盾要一口气打完；^ 相克怪，写的是要出的牌：B 炭石怕水，Y 水母怕雷，R 枯木怕火，G 雷云怕草），h 开局手牌。
 // 两条路时 e 写成 [左, 右]；r 预备队，k 牌堆，都是固定的，重来不变；cap 每条路最多站几个；hearts 几颗心，每关都是 3。没有 k 就不能摸牌。
 // d 是离红点几格，每关都是 3：每出手一次近一步，第 4 次出手后掉一颗心、退回 3 格。star 第三颗星要几连。fast 走错了马上停。
-// 出题用 gen6.cjs。normal 是普通模式，hard 是同一关的困难版：要选对的次数是普通版的 1.5 倍。两种模式每次出手前最多想 4 张牌就能过。
+// 出题用 gen6.cjs。normal 是普通模式，hard 是同一关的困难版：地图二、三要选对的次数是普通版的 1.5 倍，地图一不绑倍数，第 9、10 关就是放宽前的普通版第 9、10 关（用户 2026-12-30 定）。两种模式每次出手前最多想 4 张牌就能过。
 (function (r, f) { if (typeof module === 'object' && module.exports) module.exports = f(); else r.LEVELS = f(); })(typeof self !== 'undefined' ? self : this, () => Object.assign([
-  // 地图一：一条路，不能摸牌。前 5 关是手写的新手教程，每关先弹一张图（game.js 的 LESSON）：1 同色打同色，2 怪掉的牌进手牌、拿来打下一个，3 掉的牌直接冲向下一个（need：一口气倒够几个才算过），4 传导加盾牌；5 万能牌：一口气倒 5 个送一张，没有它过不了，6 正式开始，每次最多想 2 张牌就能过（用户 2026-12-30 说原来太难），7 加精英，8 松一下，9 三个精英，10 首领
+  // 地图一：一条路，不能摸牌。前 5 关是手写的新手教程，每关先弹一张图（game.js 的 LESSON）：1 同色打同色，2 怪掉的牌进手牌、拿来打下一个，3 掉的牌直接冲向下一个（need：一口气倒够几个才算过），4 传导加盾牌；5 万能牌：一口气倒 5 个送一张，没有它过不了，6 正式开始，7 加精英，8 松一下，9 两个精英，10 首领。6–10 每次最多想 2 张牌就能过，乱点约四到五成（用户 2026-12-30 说第 9、10 关太难）
   { map: 1, no: 1, e: 'R B Y G', h: 'YGRB', d: 3, hearts: 3, star: 2, fast: 1 },
   { map: 1, no: 2, e: 'R>Y B>G Y G', h: 'RB', d: 3, hearts: 3, star: 2, fast: 1 },
   { map: 1, no: 3, e: 'R B>Y Y', h: 'RB', d: 3, hearts: 3, need: 3, star: 3, fast: 1 },
   { map: 1, no: 4, e: 'R G>B BY>R! R', h: 'GYR', d: 3, hearts: 3, star: 4 },
   { map: 1, no: 5, e: 'R B>Y Y G>R R B>Y Y', h: 'RGB', d: 3, hearts: 3, star: 7 },
-  { map: 1, no: 6, e: 'B>R Y>Y G>R Y R>Y G B>B', h: 'YGYGB', d: 3, hearts: 3, star: 6 },
-  { map: 1, no: 7, e: 'G>G YR>BR! Y>R G>G R>R B>G Y>B R Y>Y', h: 'YRYGY', d: 3, hearts: 3, star: 8 },
-  { map: 1, no: 8, e: 'B>Y G>G Y>B R>G Y>G G>B Y>G B>B Y>G', h: 'YYGBR', d: 3, hearts: 3, star: 8 },
-  { map: 1, no: 9, e: 'Y>Y GR>GB! G>G RY>RB! G>R B>G R>R B BY>RR! R>G', h: 'RGRYB', d: 3, hearts: 3, star: 9 },
-  { map: 1, no: 10, e: 'Y>Y B>B R>R Y B>R R B>Y Y>R YGR#', h: 'BBRGY', d: 3, hearts: 3, star: 8 },
+  { map: 1, no: 6, e: 'G>Y Y>B B>Y R>Y Y>R G>G', h: 'YRBG', d: 3, hearts: 3, star: 5 },
+  { map: 1, no: 7, e: 'R>Y B Y>B B>R R>Y GY>BR! G>Y', h: 'RYGBB', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 8, e: 'Y>G R>R G>G R B>Y Y>B G>R Y', h: 'RRBY', d: 3, hearts: 3, star: 7 },
+  { map: 1, no: 9, e: 'Y>R R>R RG>RG! R>Y YG>RB! Y>R B>G', h: 'GRGYB', d: 3, hearts: 3, star: 6 },
+  { map: 1, no: 10, e: 'Y>G G>R R>B G>Y B>G R>R GRY#', h: 'BRGY', d: 3, hearts: 3, star: 6 },
   // 地图二：两条路，每次出手两边都走一步。1 只跳一次，2 跨路，3 来回跨，4 不摸牌就过不了，5 红心，6 后面还有人，7 加精英，8 一网打尽，9 老巢，10 精英（用户 2026-12-29 要求对调）
   { map: 2, no: 1, e: ['R B>Y Y>G R', 'G Y G'], h: 'BRYR', d: 3, hearts: 3, star: 5 },
   { map: 2, no: 2, e: ['Y>R G B>G G>B', 'Y>B G>G R G>Y'], h: 'GYRY', d: 3, hearts: 3, star: 7 },
@@ -467,8 +467,8 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   { map: 1, no: 6, e: 'G>G Y>Y G>G B>B Y>R B>B Y>B B>R', h: 'BRRYG', d: 3, hearts: 3, star: 7 },
   { map: 1, no: 7, e: 'B>B G>Y YR>YY! B>B GY>BB! R>Y Y>B B G>R Y', h: 'GBGRR', d: 3, hearts: 3, star: 9 },
   { map: 1, no: 8, e: 'B>Y R>Y B>R R>Y G>B Y R>G B>G G B>B', h: 'RBBBG', d: 3, hearts: 3, star: 7 },
-  { map: 1, no: 9, e: 'R>R B>Y RG>BG! B G RY>BY! G>G Y G>R BY>RB!', h: 'BYRRG', d: 3, hearts: 3, star: 8 },
-  { map: 1, no: 10, e: 'G>B R>B B>Y G>G B>G R>Y G R>Y Y BYG#', h: 'RGBRG', d: 3, hearts: 3, star: 8 },
+  { map: 1, no: 9, e: 'Y>Y GR>GB! G>G RY>RB! G>R B>G R>R B BY>RR! R>G', h: 'RGRYB', d: 3, hearts: 3, star: 9 },
+  { map: 1, no: 10, e: 'Y>Y B>B R>R Y B>R R B>Y Y>R YGR#', h: 'BBRGY', d: 3, hearts: 3, star: 8 },
   { map: 2, no: 1, e: ['R>B Y>R R>B B>Y G>R', 'B Y>G G R>B G>R'], h: 'GYRB', d: 3, hearts: 3, star: 7 },
   { map: 2, no: 2, e: ['B>Y R G>G B>Y R>R', 'B>G G>B Y>G G Y>R'], h: 'YBRR', d: 3, hearts: 3, star: 9 },
   { map: 2, no: 3, e: ['R>R B G>G B>Y R', 'R>B B G B>B Y>R'], h: 'BGRYY', d: 3, hearts: 3, star: 9 },
