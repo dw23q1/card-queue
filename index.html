@@ -419,17 +419,29 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   function take(s0, id) { const j = s0.T.findIndex(c => c.id === id); if (!s0.free || j < 0 || status(s0) !== 'playing') return null; const s = copy(s0); s.H.push(...s.T.splice(j, 1)); return s; }
   const back = s0 => { if (!s0.free || !s0.T.length) return s0; const s = copy(s0); s.H.push(...s.T); s.T = []; return s; }; // 能拿回就等于桌上的牌都还在手里
 
-  // 算不完就当作还能赢，免得误报
-  function canWin(s, cap = 60000) {
-    const memo = new Map();
+  // 某种颜色的牌肯定不够：手里、桌上、牌堆、怪身上背的全算上，缺的张数比万能牌（手里的，加上还能送的）还多。只看清场的关
+  function short(s) {
+    if (s.goal !== 'clear' || s.more || s.cd || s.endless) return false;
+    const foes = [...s.L.flatMap(q => q.E), ...s.R], n = {}; let wild = Math.floor(foes.length / WILD_AT);
+    for (const c of [...s.H.map(c => c.c), ...s.T.map(c => c.c), ...(s.deck || '').slice(s.di), ...foes.flatMap(e => [...e.d])]) if (c === '*') wild++; else n[c] = (n[c] || 0) + 1;
+    for (const e of foes) for (const c of e.l) n[c] = (n[c] || 0) - 1;
+    return Object.values(n).reduce((k, v) => k + Math.max(0, -v), 0) > wild;
+  }
+  // 算不完就回 unsure，默认当作还能赢，免得误报。put：每次出手前最多往桌上摆几张，摆得少搜得快
+  function canWin(s, cap = 60000, unsure = true, put = Infinity) {
+    const memo = new Map(); s = back(s); const top = s.T.length + put;
     const f = s => {
-      const st = status(s); if (st !== 'playing') return st === 'won';
-      const k = key(s); if (memo.has(k)) return memo.get(k); if (memo.size > cap) return true;
-      const next = options(s).map(([i, l]) => { const x = play(s, i, l); return x.events.some(e => e.t === 'hit') ? back(x.state) : x.state; }).sort((a, b) => (a.hp - b.hp) || left(a) - left(b)); // 先试进展大的
+      const st = status(s); if (st !== 'playing') return st === 'won'; if (short(s)) return false;
+      const k = key(s); if (memo.has(k)) return memo.get(k); if (memo.size > cap) return unsure;
+      const next = options(s).map(([i, l]) => { const x = play(s, i, l); return x.events.some(e => e.t === 'hit') ? back(x.state) : x.state; }).filter(x => x.T.length <= top).sort((a, b) => (a.hp - b.hp) || left(a) - left(b)); // 先试进展大的
       const r = next.some(f); memo.set(k, r); return r;
     };
-    return f(back(s));
+    return f(s);
   }
+  // 真的找到了赢法才算，算不完不算
+  const sure = s => [1, 2, 4, 6].some(n => canWin(s, n > 4 ? 8000 : 30000, false, n));
+  // 一局走过的局面里，最近一个肯定还能赢的是第几个，都找不到就回开局。后面能赢，前面就一定能赢，所以对半找（2026-12-30 用户在地图二第 10 关退到了死局：以前算不完也当作能赢）
+  function lastWin(list) { let a = 0, b = list.length; while (b - a > 1) { const m = (a + b) >> 1; if (sure(list[m])) a = m; else b = m; } return a; }
 
   // 如果排头现在就倒下，桌上哪些牌会跟着冲（画面用来让它们提前躁动）
   function primed(s0) {
@@ -469,7 +481,7 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
     go(start(level), [], 0); return { max, ...b };
   }
 
-  return { serve, COLORS, HAND, WILD_AT, CAP, DRAW, SHOW, more, ready, push, targets, smash, swap, take, start, thin, choices, aim, canDraw, upcoming, options, copy, left, play, status, canWin, primed, analyse, bestLine };
+  return { serve, COLORS, HAND, WILD_AT, CAP, DRAW, SHOW, more, ready, push, targets, smash, swap, take, start, thin, choices, aim, canDraw, upcoming, options, copy, left, play, status, canWin, sure, lastWin, primed, analyse, bestLine };
 });
 </script><script>
 // 关卡只是数据。map 第几张地图，no 第几关。e 敌人（R>Y 被红牌打倒、背黄牌；BR>YG! 带盾的精英，要两张；~ 会发光；# 首领，所有盾要一口气打完；^ 相克怪，写的是要出的牌：B 炭石怕水，Y 水母怕雷，R 枯木怕火，G 雷云怕草），h 开局手牌。
@@ -490,25 +502,25 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   { map: 1, no: 10, e: 'Y>G G>R R>B G>Y B>G R>R GRY#', h: 'BRGY', d: 3, hearts: 3, star: 6 },
   // 地图二：两条路，每次出手两边都走一步。1 只跳一次，2 跨路，3 来回跨，4 不摸牌就过不了，5 红心，6 后面还有人，7 加精英，8 一网打尽，9 老巢，10 精英（用户 2026-12-29 要求对调）
   { map: 2, no: 1, e: ['R B>Y Y>G R', 'G Y G'], h: 'BRYR', d: 3, hearts: 3, star: 5 },
-  { map: 2, no: 2, e: ['Y>R G B>G G>B', 'Y>B G>G R G>Y'], h: 'GYRY', d: 3, hearts: 3, star: 7 },
-  { map: 2, no: 3, e: ['B R G>B Y>Y', 'R Y>R B R>R'], h: 'GYBRY', d: 3, hearts: 3, star: 6 },
+  { map: 2, no: 2, e: ['Y>R G>R B>G G>B', 'Y>Y G>G R>Y G>G'], h: 'GYBY', d: 3, hearts: 3, star: 7 },
+  { map: 2, no: 3, e: ['B>R R>Y G>B Y>B', 'R>G Y>Y B R>R'], h: 'GYYBR', d: 3, hearts: 3, star: 6 },
   { map: 2, no: 4, e: ['Y B>B G>B B G', 'B>Y R>B G>B R>B G>B'], h: 'RBG', d: 3, hearts: 3, k: 'GYRBRBYG', star: 8 },
-  { map: 2, no: 5, e: ['R>R Y>R G>G R>G', 'B>B R B>R Y>G'], r: 'B R>B G Y', cap: 4, h: 'RGB', d: 3, hearts: 3, k: 'BYRGYBRG', star: 7 },
-  { map: 2, no: 6, e: ['G>Y B>B R>Y', 'G>B Y>Y R>G'], r: 'G R>G Y R>B', cap: 3, h: 'YGRG', d: 3, hearts: 3, k: 'GBYRRBYG', star: 6 },
-  { map: 2, no: 7, e: ['G Y>Y R', 'G B R>B'], r: 'G>G RB>GG! G>G R>G Y>G R>B', cap: 3, h: 'RGBG', d: 3, hearts: 3, k: 'YGRBRYGBBR', star: 6 },
-  { map: 2, no: 8, goal: 'net', e: ['B G>R~ Y', 'R>R G B>R~'], r: 'Y>B G>B Y>Y B R>B Y>B G', cap: 3, h: 'YGYR', d: 3, hearts: 3, k: 'BYGRBGYRRY', star: 6 },
-  { map: 2, no: 9, goal: 'nest', hp: 11, e: ['B>B G Y', 'G>R B>Y R'], r: 'G>Y B G>R Y>Y G>Y Y>B R>B G B>B R>B G>B R>B Y G>Y', cap: 3, h: 'BGYR', d: 3, hearts: 3, k: 'RBGYBRYGGR', star: 6 },
-  { map: 2, no: 10, e: ['Y>R G Y>R', 'R>B B>B Y>B'], r: 'B>R BR>RY! G>G B Y>G YB>BB! Y>G', cap: 3, h: 'YRRYB', d: 3, hearts: 3, k: 'RBGYBYGRBR', star: 6 },
+  { map: 2, no: 5, e: ['R>R Y G R>B', 'B>Y R B>B Y'], r: 'B>B R>B G>G Y>Y', cap: 4, h: 'RYG', d: 3, hearts: 3, k: 'YYBGBYYBRG', star: 6 },
+  { map: 2, no: 6, e: ['G>Y B R', 'G>R Y>G R>G'], r: 'G>B R>G Y R>B', cap: 3, h: 'YGRG', d: 3, hearts: 3, k: 'GBYBRBYGGB', star: 6 },
+  { map: 2, no: 7, e: ['G Y>B R>B', 'G B>G R'], r: 'G>B RB>RB! G>G R>R Y>B R>R', cap: 3, h: 'GBBR', d: 3, hearts: 3, k: 'YRYBGRYBRRRY', star: 6 },
+  { map: 2, no: 8, goal: 'net', e: ['B>R G>R~ Y>R', 'R>R G B>R~'], r: 'Y>G G>B Y>Y B R>B Y>R G', cap: 3, h: 'YGYR', d: 3, hearts: 3, k: 'BYGRYRGGYRRY', star: 6 },
+  { map: 2, no: 9, goal: 'nest', hp: 11, e: ['B>R G>R Y>R', 'G B>B R>R'], r: 'G B G>R Y>Y G>B Y>B R>B G>B B>B R>B G>G R Y>Y G>Y', cap: 3, h: 'BGYB', d: 3, hearts: 3, k: 'GGYRBBBRGRYG', star: 6 },
+  { map: 2, no: 10, e: ['Y>B G>B Y>Y', 'R>G B Y>G'], r: 'B>R BR>RR! G>Y B Y YB>BG! Y>R', cap: 3, h: 'GYGYB', d: 3, hearts: 3, k: 'GBBGRYGYRYRY', star: 6 },
   // 地图三：相克。1 两种怪，2 三种，3 四种，4 和普通怪混在一起（左边火怪出红，右边怕水的炭石出蓝），5 混合。身上不写弱点，靠长相认。6 全混合，7 加精英，8 爽关，9 两个精英，10 首领
   { map: 3, no: 1, e: ['B^ Y^ B>Y^ B>Y^ Y>Y^ B^', 'Y^ Y>B^ B>Y^ Y^ B^ B^'], h: 'BYY', d: 3, hearts: 3, k: 'YBYBYBYB', star: 8 },
   { map: 3, no: 2, e: ['R>R^ B>R^ R>R^', 'R^ B^ Y>R^'], r: 'Y>B^ R>R^ Y>R^ B>R^ Y>R^', cap: 3, h: 'RBY', d: 3, hearts: 3, k: 'YBRYBRBR', star: 6 },
-  { map: 3, no: 3, e: ['Y^ R^ B>Y^ G>G^', 'Y>R^ G>Y^ B>R^ G>Y^'], r: 'G^ Y^', cap: 4, h: 'BRYR', d: 3, hearts: 3, k: 'YGRBGYBR', star: 7 },
-  { map: 3, no: 4, e: ['R Y>Y^ G>G^', 'B^ Y>R^ B>R^'], r: 'R Y>Y^ G B', cap: 3, h: 'RYGG', d: 3, hearts: 3, k: 'GRYBGYBR', star: 6 },
-  { map: 3, no: 5, e: ['Y>B^ R>B^ G>G B', 'B^ R>B G^ B>G^'], r: 'GY>YY! G Y>Y G', cap: 4, h: 'RYBB', d: 3, hearts: 3, k: 'RGBYGRBY', star: 7 },
+  { map: 3, no: 3, e: ['Y^ R>R^ B>R^ G>G^', 'Y>R^ G>Y^ B>Y^ G>R^'], r: 'G^ Y^', cap: 4, h: 'YBYR', d: 3, hearts: 3, k: 'BGYBGYYBYY', star: 7 },
+  { map: 3, no: 4, e: ['R>R Y>Y^ G>R^', 'B^ Y>R^ B>Y^'], r: 'R Y>Y^ G>R B>R', cap: 3, h: 'BYGR', d: 3, hearts: 3, k: 'YGGBYYYRGY', star: 6 },
+  { map: 3, no: 5, e: ['Y>B^ R>B^ G>G B', 'B^ R>B G>R^ B>G^'], r: 'GY>YY! G>B Y>Y G', cap: 4, h: 'RYBR', d: 3, hearts: 3, k: 'RGRYGRYY', star: 7 },
   { map: 3, no: 6, e: ['B^ G^ Y>Y', 'Y>G G>G R>G'], r: 'Y>R^ R B G>G^ Y>B^', cap: 3, h: 'BRRG', d: 3, hearts: 3, k: 'BYGRBYGR', star: 6 },
-  { map: 3, no: 7, e: ['B>G^ Y>B^ B', 'R>Y^ Y>R^ R^'], r: 'R B>R G>G R>G^ Y>G^ BG>RY!', cap: 3, h: 'RGRY', d: 3, hearts: 3, k: 'RGBYBGRYGY', star: 6 },
+  { map: 3, no: 7, e: ['B>G^ Y>Y^ B', 'R>Y^ Y>Y^ R>G^'], r: 'R B>R G>R R>G^ Y>B^ BG>RR!', cap: 3, h: 'RGGY', d: 3, hearts: 3, k: 'RGGBBBGBGBGB', star: 5 },
   { map: 3, no: 8, e: ['B G>Y R>Y', 'B>B Y^ B^'], r: 'B>R R Y>Y^ G>Y Y^ B>G^', cap: 3, h: 'RGYB', d: 3, hearts: 3, k: 'BRGYRGYBRG', star: 6 },
-  { map: 3, no: 9, e: ['G B>B G', 'Y>Y B>B G^'], r: 'R Y>G^ G^ GR>RY!^ Y>Y^ B>R YR>BB!^', cap: 3, h: 'RRGYB', d: 3, hearts: 3, k: 'GYBRGBRYYR', star: 6 },
+  { map: 3, no: 9, e: ['G B>B G', 'Y>Y B>R G^'], r: 'R Y>G^ G^ GR>RY!^ Y>Y^ B>B YR>BB!^', cap: 3, h: 'RRGYB', d: 3, hearts: 3, k: 'GYBBRGYYRRRR', star: 6 },
   { map: 3, no: 10, e: ['G>R R>G^ B>R', 'G^ B Y>B^'], r: 'Y>R^ G>G R>G^ G B>B^ GYB#', cap: 3, h: 'YBRRG', d: 3, hearts: 3, k: 'BGYRGBYR', star: 6 },
   // 地图四：血条。普通怪、相克怪、两格血的小怪（% 身上画血条，RR% 要两张红）混着来，两格血的倒下会还牌。1 认识两格血，2 更多，3 爽关，4 加精英，5 全混合
   { map: 4, no: 1, e: ['Y>R^ R>B GG>BY%', 'GG>BR% B R^'], r: 'B>Y G>B^ B^', cap: 3, h: 'RGBGR', d: 3, hearts: 3, k: 'BGRYYGBRYB', star: 6 },
@@ -528,24 +540,24 @@ header b { display: grid; line-height: 1.2; } header small { font-size: 13px; fo
   { map: 1, no: 9, e: 'Y>Y GR>GB! G>G RY>RB! G>R B>G R>R B BY>RR! R>G', h: 'RGRYB', d: 3, hearts: 3, star: 9 },
   { map: 1, no: 10, e: 'Y>Y B>B R>R Y B>R R B>Y Y>R YGR#', h: 'BBRGY', d: 3, hearts: 3, star: 8 },
   { map: 2, no: 1, e: ['R>B Y>R R>B B>Y G>R', 'B Y>G G R>B G>R'], h: 'GYRB', d: 3, hearts: 3, star: 7 },
-  { map: 2, no: 2, e: ['B>Y R G>G B>Y R>R', 'B>G G>B Y>G G Y>R'], h: 'YBRR', d: 3, hearts: 3, star: 9 },
-  { map: 2, no: 3, e: ['R>R B G>G B>Y R', 'R>B B G B>B Y>R'], h: 'BGRYY', d: 3, hearts: 3, star: 9 },
+  { map: 2, no: 2, e: ['B R>G G>G B>Y R>B', 'B>Y G>B Y>Y G>R Y>R'], h: 'YGGB', d: 3, hearts: 3, star: 8 },
+  { map: 2, no: 3, e: ['R>R B>B G>B B>Y R', 'R>B B G B>B Y>R'], h: 'BGRBY', d: 3, hearts: 3, star: 8 },
   { map: 2, no: 4, e: ['B>G Y>B G>B R Y>G', 'R>Y G>B R>B Y>B R'], h: 'BGYR', d: 3, hearts: 3, k: 'YBGRGYRB', star: 8 },
-  { map: 2, no: 5, e: ['R G>Y Y R', 'G>R Y G>R Y>G'], r: 'R Y G>G', cap: 4, h: 'RBGG', d: 3, hearts: 3, k: 'GYRBYGBR', star: 7 },
-  { map: 2, no: 6, e: ['R>B Y B>G', 'B Y>Y B'], r: 'Y>Y B>Y Y>R B Y G>Y', cap: 3, h: 'YRBG', d: 3, hearts: 3, k: 'RYGBRBYGYR', star: 6 },
-  { map: 2, no: 7, e: ['G B>Y G>B', 'B>G G Y'], r: 'B>R Y>R GR>GR! G B>Y YG>RB! Y>B', cap: 3, h: 'YRRG', d: 3, hearts: 3, k: 'GRBYBRYGYR', star: 6 },
-  { map: 2, no: 8, goal: 'net', e: ['B>B Y G>R~', 'Y>G~ B>B Y~'], r: 'Y B>B G>B R Y G>Y B>R R>R', cap: 3, h: 'YBRY', d: 3, hearts: 3, k: 'GRBYBYRGGR', star: 6 },
-  { map: 2, no: 9, goal: 'nest', hp: 14, e: ['B>G G>G B>G', 'R B>G Y'], r: 'R>B G>Y R B G>Y B>G R>Y Y>B R>G G>G B>G G>Y B>B R>R G>G Y>R', cap: 3, h: 'BBGY', d: 3, hearts: 3, k: 'BRGYBYRGYB', star: 6 },
-  { map: 2, no: 10, e: ['R>Y B>B Y', 'G>Y B>Y R'], r: 'R RY>BB! R RG>RR! R>G B>G Y RG>BY!', cap: 3, h: 'GYRGR', d: 3, hearts: 3, k: 'GYRBGRYBBY', star: 6 },
+  { map: 2, no: 5, e: ['R G>Y Y>G R', 'G>R Y G>R Y>R'], r: 'R Y>B G>G', cap: 4, h: 'RBGG', d: 3, hearts: 3, k: 'GYRRYGBR', star: 6 },
+  { map: 2, no: 6, e: ['R>Y Y B>R', 'B>G Y>G B'], r: 'Y>Y B>R Y B>B Y>Y G>G', cap: 3, h: 'YBBG', d: 3, hearts: 3, k: 'YBBRGGRGGBGB', star: 6 },
+  { map: 2, no: 7, e: ['G>G B>Y G>B', 'B>R G>R Y>G'], r: 'B>B Y>G GR>GB! G>B B>R YG>GY! Y', cap: 3, h: 'BGBY', d: 3, hearts: 3, k: 'RRBRYYBYBYRR', star: 6 },
+  { map: 2, no: 8, goal: 'net', e: ['B>B Y G>R~', 'Y>G~ B>Y Y~'], r: 'Y B>R G>B R Y G>Y B>R R>R', cap: 3, h: 'YBRY', d: 3, hearts: 3, k: 'YRBYBGRRBR', star: 6 },
+  { map: 2, no: 9, goal: 'nest', hp: 14, e: ['B>G G>B B>G', 'R B>G Y'], r: 'R>B G>Y R B G>Y B>G R>Y Y>B R>G G>G B>G G>Y B>B R>R G>G Y>R', cap: 3, h: 'BGGY', d: 3, hearts: 3, k: 'BRGYBYRGYB', star: 6 },
+  { map: 2, no: 10, e: ['R B>R Y>G', 'G>Y B>B R'], r: 'R RY>YY! R RG>RG! R>R B>B Y>Y RG>BY!', cap: 3, h: 'GBBBR', d: 3, hearts: 3, k: 'GRRYGBGRBGYY', star: 6 },
   { map: 3, no: 1, e: ['Y^ R>Y^ Y^ B^ Y>Y^ B^', 'B>B^ R^ Y>Y^ R^ B^ R>Y^'], h: 'BRY', d: 3, hearts: 3, k: 'RYBYBRYB', star: 9 },
   { map: 3, no: 2, e: ['G^ Y^ R>G^', 'R>B^ B>G^ R>R^'], r: 'B^ Y^ R>B^ G>Y^', cap: 3, h: 'GBYY', d: 3, hearts: 3, k: 'YGRBRYGB', star: 6 },
-  { map: 3, no: 3, e: ['R^ B>G^ Y>Y^ R>B^', 'G>Y^ B>B^ Y>Y^ R^'], r: 'B>G^ Y>Y^ BR>BY!^ B>Y^', cap: 4, h: 'RYGB', d: 3, hearts: 3, k: 'GBYRGBRY', star: 7 },
-  { map: 3, no: 4, e: ['R>G G>Y B>Y', 'B>B^ G^ Y^'], r: 'R^ G>R R^ RG>BY! R>B^ B>R', cap: 3, h: 'RBYY', d: 3, hearts: 3, k: 'BYRGYBRGYR', star: 6 },
-  { map: 3, no: 5, e: ['R>R G>Y R>G Y', 'R Y^ G>G R>B^'], r: 'B^ GY>GR! R>Y^ B>Y^ Y>B^ YR>YB!^', cap: 4, h: 'BYGY', d: 3, hearts: 3, k: 'BYGRGYRBYB', star: 6 },
+  { map: 3, no: 3, e: ['R^ B>G^ Y>Y^ R>B^', 'G>Y^ B>B^ Y>Y^ R^'], r: 'B>G^ Y>G^ BR>BY!^ B>Y^', cap: 4, h: 'RYGB', d: 3, hearts: 3, k: 'GBGRGBRB', star: 6 },
+  { map: 3, no: 4, e: ['R>G G>Y B>Y', 'B>R^ G>B^ Y^'], r: 'R^ G>R R>B^ RG>BY! R>B^ B>R', cap: 3, h: 'RBYB', d: 3, hearts: 3, k: 'BRRGYRRGYBB', star: 6 },
+  { map: 3, no: 5, e: ['R>R G>B R>G Y', 'R Y^ G>G R>B^'], r: 'GY>GR! R>B^ B>Y^ Y^ YR>YB!^', cap: 4, h: 'BYRY', d: 3, hearts: 3, k: 'BGGRGYRGYY', star: 7 },
   { map: 3, no: 6, e: ['G>Y^ B>Y Y^', 'R>B^ G B>Y^'], r: 'R^ G>Y B>R^ R>Y Y>Y G>Y', cap: 3, h: 'YBBG', d: 3, hearts: 3, k: 'YRGBRGBYBY', star: 6 },
-  { map: 3, no: 7, e: ['R>R^ Y>B R', 'G>B^ Y G^'], r: 'GR>YB!^ B Y>B B>Y^ G>B^ RY>BB!^ B>G', cap: 3, h: 'RYRB', d: 3, hearts: 3, k: 'RYBGBYGRYR', star: 6 },
+  { map: 3, no: 7, e: ['R>R^ Y>B R', 'G>B^ Y G>R^'], r: 'GR>YB!^ B Y>B B>Y^ G>B^ RY>BB!^ B>G', cap: 3, h: 'RYRB', d: 3, hearts: 3, k: 'RYBGBYGRYR', star: 6 },
   { map: 3, no: 8, e: ['Y B>G^ G>R^', 'G>R^ B>R R>Y'], r: 'Y G B>Y R>Y^ Y^ B>Y^ Y>G^', cap: 3, h: 'GBRG', d: 3, hearts: 3, k: 'YBGRBYGRGR', star: 6 },
-  { map: 3, no: 9, e: ['Y R>Y B>Y', 'G>B Y B>G^'], r: 'BY>GG!^ RB>BY! G>B^ B>Y^ Y>Y^ R>G Y^ YR>YR!', cap: 3, h: 'YGGYB', d: 3, hearts: 3, k: 'RBYGYRGBYB', star: 6 },
+  { map: 3, no: 9, e: ['Y R>Y B>Y', 'G>B Y B>B^'], r: 'BY>GG!^ RB>BY! G>B^ B>Y^ Y>Y^ R>G Y^ YR>YR!', cap: 3, h: 'YGGYB', d: 3, hearts: 3, k: 'RBYGYGRYBBBB', star: 6 },
   { map: 3, no: 10, e: ['R^ Y>Y^ B>R^', 'G>G B>G^ G>G'], r: 'R>Y^ Y B>G^ BY>GY! R>Y B>G^ GRY#', cap: 3, h: 'BYGBY', d: 3, hearts: 3, k: 'GBRYYGBRBG', star: 6 },
   { map: 4, no: 1, e: ['B>Y G^ Y>B', 'Y^ B RR>R%'], r: 'B>B YY>B% B>Y YY>G%', cap: 3, h: 'RBRG', d: 3, hearts: 3, k: 'BRYGGBYRYB', star: 6 },
   { map: 4, no: 2, e: ['R>G^ Y>G G>Y^', 'G>G^ Y BB>B%'], r: 'GG>B% BB>GG% G^ B RR>R%', cap: 3, h: 'GBYG', d: 3, hearts: 3, k: 'RGYBGYRBGY', star: 6 },
@@ -1462,7 +1474,7 @@ window.Sound = (function () {
   }
   const ACT = { endless: hub, ranks, fresh: () => wave(N.fresh(Date.now()), 'fresh'), resume: () => { const q = load('endless', null); wave(q.g, 'resume', q); }, fromPoint: d => wave({ ...points()[d.w], seed: N.seed(Date.now()), from: +d.w }, 'point'), pick: d => { after = N.take(after, d.k, eg.wave); Sound.ready(3); point(); }, nextWave: () => go(), swapPoint: () => { save('points', { ...points(), [eg.wave + 1]: after }); go(); },
     mode: d => { opt.hard = !!+d.m; save('opt', opt); maps(seen); }, home, menu: () => maps(), settings, equip, page: d => page(seen + +d.by), play: d => begin(+d.i, 'menu'), next: () => begin(lv + 1, 'next'), again: () => begin(lv, 'again'), undo, seen: () => { TWO() ? save('seenPass', true) : save('seenLesson', { ...load('seenLesson', {}), [LESSON[lv].title]: true }); show(''); },
-    live: () => { while (hist.length > 1 && !E.canWin(hist.at(-1).s)) hist.pop(); undo(); }, // 退到最近一个还能赢的局面
+    live: () => { hist.length = Math.min(hist.length, E.lastWin(hist.map(q => q.s)) + 1); undo(); }, // 退到最近一个还能赢的局面
     back: () => { while (hist.length > 1 && hist.at(-1).s.hearts < s.max) hist.pop(); undo(); }, // 退到第一次掉心的前一刻
     copy: (d, b) => navigator.clipboard.writeText(JSON.stringify(log)).then(() => { b.textContent = '已复制'; }, () => { b.textContent = '复制失败'; }) };
   $('overlay').addEventListener('submit', e => { e.preventDefault(); sign($('who').value); });
